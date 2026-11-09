@@ -10,6 +10,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"novim/internal/buffer"
 	"novim/internal/editor"
 	"novim/internal/fileio"
 	"novim/internal/keymap"
@@ -54,6 +55,22 @@ func TestTypeAndSave(t *testing.T) {
 	}
 	if got := screenLines(s)[0]; got != " 1 │ hello!" {
 		t.Errorf("row 0 = %q", got)
+	}
+}
+
+func TestZWJSequenceTyped(t *testing.T) {
+	a, _ := newTestApp(t, 40, 6)
+	a.NewTab()
+	for _, r := range []rune{0x1F468, 0x200D, 0x1F469} {
+		a.HandleEvent(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
+		a.Draw()
+	}
+	line := a.Active().Ed.Buf.Line(0)
+	if want := string([]rune{0x1F468, 0x200D, 0x1F469}); line != want {
+		t.Errorf("line = %q, want %q", line, want)
+	}
+	if n := buffer.NextCol(line, 0); n != len(line) {
+		t.Errorf("first cluster ends at %d, want %d (one cluster)", n, len(line))
 	}
 }
 

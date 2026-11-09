@@ -35,13 +35,13 @@ func Draw(s tcell.Screen, m Model) Layout {
 	return l
 }
 
-// glyph returns what to draw for one non-tab cluster, its width in cells and
-// its style. Control characters become a one-cell substitute glyph.
-func glyph(cluster string) (string, int, tcell.Style) {
+// glyph returns what to draw for one non-tab cluster and its style.
+// Control characters become a one-cell substitute glyph.
+func glyph(cluster string) (string, tcell.Style) {
 	if r, _ := utf8.DecodeRuneInString(cluster); buffer.IsControl(r) {
-		return string(buffer.ControlGlyph(r)), 1, styleControl
+		return string(buffer.ControlGlyph(r)), styleControl
 	}
-	return cluster, uniseg.StringWidth(cluster), styleText
+	return cluster, styleText
 }
 
 // putText draws str from (x, y) within maxW cells, one grapheme cluster at a
@@ -52,10 +52,11 @@ func putText(s tcell.Screen, x, y, maxW int, str string, style tcell.Style) int 
 	for str != "" {
 		var cluster string
 		cluster, str, _, _ = uniseg.FirstGraphemeClusterInString(str, -1)
-		g, cw, _ := glyph(cluster)
+		g, _ := glyph(cluster)
 		if cluster == "\t" {
-			g, cw = " ", 1
+			g = " "
 		}
+		cw := buffer.CellWidth(cluster, used, 1) // tab width 1: a tab is one space
 		if cw == 0 {
 			continue
 		}
@@ -101,16 +102,10 @@ func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int)
 		n := buffer.NextCol(line, c)
 		cluster := line[c:n]
 		c = n
-		var g string
-		var cw int
-		style := styleText
-		if cluster == "\t" {
-			cw = 1
-			if tabWidth > 0 {
-				cw = tabWidth - col%tabWidth
-			}
-		} else {
-			g, cw, style = glyph(cluster)
+		cw := buffer.CellWidth(cluster, col, tabWidth)
+		g, style := "", styleText
+		if cluster != "\t" {
+			g, style = glyph(cluster)
 		}
 		start := col
 		col += cw

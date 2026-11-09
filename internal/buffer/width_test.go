@@ -110,3 +110,21 @@ func TestEmojiWidthsMatchUniseg(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+func TestCellWidth(t *testing.T) {
+	cases := []struct {
+		cluster     string
+		x, tabWidth int
+		want        int
+	}{
+		{"\t", 1, 4, 3},
+		{"\x1b", 0, 4, 1},
+		{"\U0001F1E9\U0001F1EA", 0, 4, 2},
+		{"a", 0, 4, 1},
+	}
+	for _, c := range cases {
+		if got := CellWidth(c.cluster, c.x, c.tabWidth); got != c.want {
+			t.Errorf("CellWidth(%q, %d, %d) = %d, want %d", c.cluster, c.x, c.tabWidth, got, c.want)
+		}
+	}
+}

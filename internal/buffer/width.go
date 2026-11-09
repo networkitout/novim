@@ -39,8 +39,10 @@ func floorBoundary(line string, col int) int {
 	return b
 }
 
-// cellWidth is the display width of one cluster starting at display column x.
-func cellWidth(cluster string, x, tabWidth int) int {
+// CellWidth is the display width of one cluster starting at display column x:
+// a tab reaches the next tab stop (width 1 when tabWidth <= 0), a control
+// character is 1, anything else is its uniseg width.
+func CellWidth(cluster string, x, tabWidth int) int {
 	if cluster == "\t" {
 		if tabWidth <= 0 {
 			return 1
@@ -80,7 +82,7 @@ func ColToDisplay(line string, col, tabWidth int) int {
 	x := 0
 	for c := 0; c < col && c < len(line); {
 		n := NextCol(line, c)
-		x += cellWidth(line[c:n], x, tabWidth)
+		x += CellWidth(line[c:n], x, tabWidth)
 		c = n
 	}
 	return x
@@ -92,7 +94,7 @@ func DisplayToCol(line string, x, tabWidth int) int {
 	cur := 0
 	for c := 0; c < len(line); {
 		n := NextCol(line, c)
-		cur += cellWidth(line[c:n], cur, tabWidth)
+		cur += CellWidth(line[c:n], cur, tabWidth)
 		if cur > x {
 			return c
 		}
@@ -116,7 +118,7 @@ func WrapLine(line string, width, tabWidth int) []int {
 		n := NextCol(line, c)
 		cluster := line[c:n]
 		blank := cluster == " " || cluster == "\t"
-		w := cellWidth(cluster, x, tabWidth)
+		w := CellWidth(cluster, x, tabWidth)
 		if !blank && x+w > width && c > start {
 			if lastBreak > start {
 				start = lastBreak
@@ -126,7 +128,7 @@ func WrapLine(line string, width, tabWidth int) []int {
 			}
 			rows = append(rows, start)
 			lastBreak = -1
-			w = cellWidth(cluster, x, tabWidth)
+			w = CellWidth(cluster, x, tabWidth)
 		}
 		x += w
 		if blank {

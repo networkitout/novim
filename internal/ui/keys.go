@@ -9,6 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"novim/internal/buffer"
 	"novim/internal/keymap"
 )
 
@@ -119,7 +120,9 @@ func runeName(ev *tcell.EventKey) string {
 	digit := r >= '0' && r <= '9'
 	switch {
 	case !ctrl && !alt:
-		if unicode.IsPrint(r) || unicode.IsGraphic(r) {
+		// Any non-control rune is text, including zero-width format runes
+		// such as ZWJ that join the runes around them into one cluster.
+		if !buffer.IsControl(r) {
 			return ""
 		}
 	case ctrl && letter:

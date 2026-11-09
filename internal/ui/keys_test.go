@@ -87,6 +87,9 @@ func TestKeyNameSpecials(t *testing.T) {
 		{"ctrl shift left", tcell.NewEventKey(tcell.KeyLeft, 0, tcell.ModCtrl|tcell.ModShift), "Ctrl+Shift+Left"},
 		{"alt pgdn", tcell.NewEventKey(tcell.KeyPgDn, 0, tcell.ModAlt), "Alt+PageDown"},
 		{"alt backspace", tcell.NewEventKey(tcell.KeyBackspace, 0, tcell.ModAlt), "Alt+Backspace"},
+		{"ZWJ", tcell.NewEventKey(tcell.KeyRune, 0x200D, tcell.ModNone), ""},
+		{"soft hyphen", tcell.NewEventKey(tcell.KeyRune, 0x00AD, tcell.ModNone), ""},
+		{"LRM", tcell.NewEventKey(tcell.KeyRune, 0x200E, tcell.ModNone), ""},
 	}
 	for _, c := range cases {
 		if got := KeyName(c.ev); got != c.want {
@@ -104,6 +107,7 @@ func TestKeyNameNonCanonical(t *testing.T) {
 	}{
 		{"alt .", tcell.NewEventKey(tcell.KeyRune, '.', tcell.ModAlt)},
 		{"meta s", tcell.NewEventKey(tcell.KeyRune, 's', tcell.ModMeta)},
+		{"meta ZWJ", tcell.NewEventKey(tcell.KeyRune, 0x200D, tcell.ModMeta)},
 		{"ctrl 1", tcell.NewEventKey(tcell.KeyRune, '1', tcell.ModCtrl)},
 		{"ctrl é", tcell.NewEventKey(tcell.KeyRune, 'é', tcell.ModCtrl)},
 		{"alt é", tcell.NewEventKey(tcell.KeyRune, 'é', tcell.ModAlt)},
