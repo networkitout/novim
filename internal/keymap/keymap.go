@@ -34,8 +34,8 @@ var namedKeys = map[string]bool{
 
 // ValidKey reports whether name is a canonical key name: modifiers in the
 // order Ctrl+, Alt+, Shift+ (each at most once), then exactly one key.
-// Named keys take any modifiers; a letter A-Z needs Ctrl and/or Alt, never
-// Shift, and with Ctrl may not be H, I or M; a digit needs Alt alone.
+// Named keys take any modifiers; a letter A-Z needs Ctrl and/or Alt, takes
+// Shift only together with Ctrl, and with Ctrl may not be H, I or M; a digit needs Alt alone.
 func ValidKey(name string) bool {
 	parts := strings.Split(name, "+")
 	key := parts[len(parts)-1]
@@ -75,7 +75,7 @@ func ValidKey(name string) bool {
 	c := key[0]
 	switch {
 	case c >= 'A' && c <= 'Z':
-		if shift || !(ctrl || alt) {
+		if (shift && !ctrl) || !(ctrl || alt) {
 			return false
 		}
 		if ctrl && (c == 'H' || c == 'I' || c == 'M') {
@@ -102,7 +102,7 @@ func Defaults() *Map {
 		def("file.close", "Close tab", "File", "Ctrl+W"),
 		def("file.quit", "Quit", "File", "Ctrl+Q"),
 		def("edit.undo", "Undo", "Edit", "Ctrl+Z"),
-		def("edit.redo", "Redo", "Edit", "Ctrl+Y"),
+		def("edit.redo", "Redo", "Edit", "Ctrl+Y", "Ctrl+Shift+Z"),
 		def("edit.cut", "Cut", "Edit", "Ctrl+X"),
 		def("edit.copy", "Copy", "Edit", "Ctrl+C"),
 		def("edit.paste", "Paste", "Edit", "Ctrl+V"),
@@ -130,10 +130,10 @@ func Defaults() *Map {
 		def("move.right", "", "", "Right"),
 		def("move.up", "", "", "Up"),
 		def("move.down", "", "", "Down"),
-		def("move.wordleft", "", "", "Ctrl+Left", "Alt+Left"),
-		def("move.wordright", "", "", "Ctrl+Right", "Alt+Right"),
+		def("move.wordleft", "", "", "Ctrl+Left", "Alt+Left", "Alt+B"),
+		def("move.wordright", "", "", "Ctrl+Right", "Alt+Right", "Alt+F"),
 		def("move.linestart", "", "", "Home"),
-		def("move.lineend", "", "", "End"),
+		def("move.lineend", "", "", "End", "Ctrl+E"),
 		def("move.filestart", "", "", "Ctrl+Home"),
 		def("move.fileend", "", "", "Ctrl+End"),
 		def("move.pageup", "", "", "PageUp"),

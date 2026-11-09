@@ -45,3 +45,49 @@ func TestWrapLine(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+func TestIsControl(t *testing.T) {
+	for _, r := range []rune{0x00, 0x1b, '\r', 0x1f, 0x7f, 0x80, 0x9f} {
+		if !IsControl(r) {
+			t.Errorf("IsControl(%U) = false", r)
+		}
+	}
+	for _, r := range []rune{'\t', ' ', 'a', 0xa0, '日'} {
+		if IsControl(r) {
+			t.Errorf("IsControl(%U) = true", r)
+		}
+	}
+}
+
+func TestControlGlyph(t *testing.T) {
+	cases := map[rune]rune{
+		0x00: 0x2400, 0x1b: 0x241B, '\r': 0x240D, 0x7f: 0x2421, 0x85: 0xFFFD,
+		'a': 'a', '\t': '\t',
+	}
+	for in, want := range cases {
+		if got := ControlGlyph(in); got != want {
+			t.Errorf("ControlGlyph(%U) = %U, want %U", in, got, want)
+		}
+	}
+}
+
+func TestControlWidth(t *testing.T) {
+	if ColToDisplay("a\x1bb", 3, 4) != 3 { // a, ESC, b: one cell each
+		t.Fatal()
+	}
+	if ColToDisplay("\r", 1, 4) != 1 {
+		t.Fatal()
+	}
+	if ColToDisplay("\u0085", 2, 4) != 1 { // C1 control, 2 bytes, one cell
+		t.Fatal()
+	}
+	if DisplayToCol("a\x1bb", 2, 4) != 2 {
+		t.Fatal()
+	}
+	if !reflect.DeepEqual(WrapLine("\x1b\x1b\x1b\x1b", 2, 4), []int{0, 2}) {
+		t.Fatal()
+	}
+	if ColToDisplay("\ta", 1, 4) != 4 { // tab unchanged
+		t.Fatal()
+	}
+}

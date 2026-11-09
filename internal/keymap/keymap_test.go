@@ -124,10 +124,11 @@ func TestValidKey(t *testing.T) {
 		"Ctrl+Alt+Shift+F12", "Alt+1", "Esc", "Ctrl+S", "Alt+S", "Ctrl+Alt+S",
 		"Left", "Shift+Tab", "Ctrl+Left", "Alt+Backspace", "F1", "Alt+H", "Ctrl+Shift+Left",
 		"Shift+F3", "Ctrl+Alt+Delete", "Alt+PageDown", "Alt+0",
+		"Ctrl+Shift+Z", "Ctrl+Alt+Shift+Z",
 	}
 	bad := []string{
 		"", "Cmd+S", "A+Ctrl", "ctrl+s", "Shift+Ctrl+S", "Ctrl+", "Ctrl", "Ctrl+Ctrl+S",
-		"Ctrl+Shift+S", "Shift+A", "A", "Alt+Shift+S", "Ctrl+H", "Ctrl+I", "Ctrl+M", "Ctrl+Alt+H",
+		"Ctrl+Shift+H", "Ctrl+Shift+I", "Ctrl+Shift+M", "Ctrl+Shift+1", "Shift+A", "A", "Alt+Shift+S", "Ctrl+H", "Ctrl+I", "Ctrl+M", "Ctrl+Alt+H",
 		"Ctrl+1", "Alt+Shift+1", "1", "Ctrl+Alt+1", "s", "Ctrl+s", "F0", "F13", "Alt+F0",
 		"Ctrl+SS", "Ctrl+Alt+", "+S", "Ctrl++S", "Ctrl+Esc+S", "Escape", "Ctrl+Alt+Alt+S", " Ctrl+S",
 	}
@@ -140,6 +141,30 @@ func TestValidKey(t *testing.T) {
 		if ValidKey(k) {
 			t.Errorf("ValidKey(%q) = true", k)
 		}
+	}
+}
+
+func TestAmendedDefaults(t *testing.T) {
+	m := Defaults()
+	for key, want := range map[string]Command{
+		"Ctrl+Shift+Z": "edit.redo", "Alt+B": "move.wordleft",
+		"Alt+F": "move.wordright", "Ctrl+E": "move.lineend",
+	} {
+		if c, ok := m.Lookup(key); !ok || c != want {
+			t.Errorf("Lookup(%q) = %q, %v; want %s", key, c, ok, want)
+		}
+	}
+	if k := m.Keys("edit.redo"); !reflect.DeepEqual(k, []string{"Ctrl+Y", "Ctrl+Shift+Z"}) {
+		t.Errorf("redo keys = %v", k)
+	}
+	if k := m.Keys("move.wordleft"); !reflect.DeepEqual(k, []string{"Ctrl+Left", "Alt+Left", "Alt+B"}) {
+		t.Errorf("wordleft keys = %v", k)
+	}
+	if k := m.Keys("move.wordright"); !reflect.DeepEqual(k, []string{"Ctrl+Right", "Alt+Right", "Alt+F"}) {
+		t.Errorf("wordright keys = %v", k)
+	}
+	if k := m.Keys("move.lineend"); !reflect.DeepEqual(k, []string{"End", "Ctrl+E"}) {
+		t.Errorf("lineend keys = %v", k)
 	}
 }
 
@@ -184,7 +209,7 @@ func TestTitles(t *testing.T) {
 	if e := byCmd["view.softwrap"]; len(e.Keys) != 0 || e.Menu != "View" {
 		t.Errorf("view.softwrap = %+v", e)
 	}
-	if k := byCmd["move.wordleft"].Keys; !reflect.DeepEqual(k, []string{"Ctrl+Left", "Alt+Left"}) {
+	if k := byCmd["move.wordleft"].Keys; !reflect.DeepEqual(k, []string{"Ctrl+Left", "Alt+Left", "Alt+B"}) {
 		t.Errorf("wordleft keys = %v", k)
 	}
 }
