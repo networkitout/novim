@@ -1,0 +1,266 @@
+// Package fileio is the editor's file-safety layer: loading with line-ending
+// and encoding detection, atomic saving, and change detection.
+package fileio
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unicode/utf8"
+)
+
+// MaxSize is the largest file Load will read.
+const MaxSize = 200 << 20
+
+var (
+	ErrTooLarge   = errors.New("file too large (over 200 MB)")
+	ErrNotRegular = errors.New("not a regular file")
+)
+
+// Stamp identifies a version of a file on disk.
+type Stamp struct {
+	ModTime time.Time
+	Size    int64
+}
+
+// File is the result of Load.
+type File struct {
+	Text         string // "\n" line endings, final newline removed
+	CRLF         bool
+	FinalNewline bool
+	ReadOnly     bool // no write permission, or NotUTF8
+	NotUTF8      bool
+	New          bool // path does not exist yet
+	Stamp        Stamp
+}
+
+// Seams for tests to inject failures.
+var (
+	renameFile = os.Rename
+	syncFile   = func(f *os.File) error { return f.Sync() }
+)
+
+// Load reads path. A missing path yields a New, empty file. Directories,
+// FIFOs, devices and other non-regular files are rejected without opening.
+func Load(path string) (File, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return File{New: true, FinalNewline: true}, nil
+		}
+		return File{}, err
+	}
+	if !fi.Mode().IsRegular() {
+		return File{}, ErrNotRegular
+	}
+	if fi.Size() > MaxSize {
+		return File{}, ErrTooLarge
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return File{}, err
+	}
+	if int64(len(data)) > MaxSize {
+		return File{}, ErrTooLarge
+	}
+
+	f := File{
+		Stamp:        Stamp{ModTime: fi.ModTime(), Size: fi.Size()},
+		FinalNewline: true, // an empty file counts as ending in a newline
+	}
+	if w, werr := os.OpenFile(path, os.O_WRONLY, 0); werr != nil {
+		f.ReadOnly = true
+	} else {
+		w.Close()
+	}
+
+	if len(data) > 0 {
+		f.FinalNewline = data[len(data)-1] == '\n'
+		crlf := bytes.Count(data, []byte("\r\n"))
+		f.CRLF = crlf > 0 && crlf == bytes.Count(data, []byte("\n"))
+		if f.FinalNewline {
+			data = data[:len(data)-1]
+			if f.CRLF {
+				data = data[:len(data)-1] // the \r of the final \r\n
+			}
+		}
+		if f.CRLF {
+			data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+		}
+	}
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		f.NotUTF8 = true
+		f.ReadOnly = true
+		f.Text = strings.ToValidUTF8(string(data), "�")
+	} else {
+		f.Text = string(data)
+	}
+	return f, nil
+}
+
+// Save writes content (which already carries its final line endings) to
+// path. It writes a temp file in the same directory and renames it over the
+// target, preserving mode and ownership. inPlace reports that the target was
+// instead rewritten in place (hard-linked file, or directory not writable).
+func Save(path, content string) (st Stamp, inPlace bool, err error) {
+	target, err := resolve(path)
+	if err != nil {
+		return Stamp{}, false, err
+	}
+	fi, err := os.Stat(target)
+	exists := err == nil
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Stamp{}, false, err
+	}
+	if exists && !fi.Mode().IsRegular() {
+		return Stamp{}, false, ErrNotRegular
+	}
+
+	if exists {
+		if sys, ok := fi.Sys().(*syscall.Stat_t); ok && uint64(sys.Nlink) > 1 {
+			if err := writeInPlace(target, content); err != nil {
+				return Stamp{}, false, err
+			}
+			return stampOf(target), true, nil
+		}
+	}
+
+	perm := os.FileMode(0o644)
+	if exists {
+		perm = fi.Mode().Perm()
+	}
+	tmp, f, err := createTemp(target, perm)
+	if err != nil {
+		return fallback(target, content, exists, err)
+	}
+	cleanup := func() { f.Close(); os.Remove(tmp) }
+
+	if _, err := f.WriteString(content); err != nil {
+		cleanup()
+		return Stamp{}, false, err
+	}
+	if err := syncFile(f); err != nil {
+		cleanup()
+		return Stamp{}, false, err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return Stamp{}, false, err
+	}
+	if exists {
+		if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
+			_ = os.Chown(tmp, int(sys.Uid), int(sys.Gid)) // may clear setuid/setgid; chmod follows
+		}
+		// Exact mode, immune to the umask.
+		if err := os.Chmod(tmp, fi.Mode()&(os.ModePerm|os.ModeSetuid|os.ModeSetgid|os.ModeSticky)); err != nil {
+			os.Remove(tmp)
+			return Stamp{}, false, err
+		}
+	}
+	if err := renameFile(tmp, target); err != nil {
+		os.Remove(tmp)
+		return fallback(target, content, exists, err)
+	}
+	return stampOf(target), false, nil
+}
+
+// fallback rewrites an existing target in place after the atomic route
+// failed with origErr. If that fails too, the original error is returned.
+func fallback(target, content string, exists bool, origErr error) (Stamp, bool, error) {
+	if !exists {
+		return Stamp{}, false, origErr
+	}
+	if err := writeInPlace(target, content); err != nil {
+		return Stamp{}, false, origErr
+	}
+	return stampOf(target), true, nil
+}
+
+func writeInPlace(target, content string) error {
+	f, err := os.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		return err
+	}
+	if err := syncFile(f); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+// createTemp exclusively creates ".<name>.novim-tmp-<random>" beside target.
+func createTemp(target string, perm os.FileMode) (string, *os.File, error) {
+	dir, base := filepath.Split(target)
+	var lastErr error
+	for i := 0; i < 10; i++ {
+		var b [6]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			return "", nil, err
+		}
+		name := fmt.Sprintf("%s.%s.novim-tmp-%s", dir, base, hex.EncodeToString(b[:]))
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if err == nil {
+			return name, f, nil
+		}
+		lastErr = err
+		if !errors.Is(err, fs.ErrExist) {
+			break
+		}
+	}
+	return "", nil, lastErr
+}
+
+// resolve follows symlinks (including dangling ones) to the path that should
+// actually be written, leaving the links themselves intact.
+func resolve(path string) (string, error) {
+	cur := path
+	for i := 0; i < 40; i++ {
+		fi, err := os.Lstat(cur)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return cur, nil // missing or not a link: write here
+		}
+		dest, err := os.Readlink(cur)
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(filepath.Dir(cur), dest)
+		}
+		cur = dest
+	}
+	return "", &fs.PathError{Op: "resolve", Path: path, Err: syscall.ELOOP}
+}
+
+func stampOf(path string) Stamp {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return Stamp{}
+	}
+	return Stamp{ModTime: fi.ModTime(), Size: fi.Size()}
+}
+
+// Changed reports whether the file at path differs from st. With a zero
+// Stamp it reports whether the file now exists; otherwise it is true when the
+// file is missing or its mtime or size differ.
+func Changed(path string, st Stamp) bool {
+	fi, err := os.Stat(path)
+	if st == (Stamp{}) {
+		return err == nil
+	}
+	if err != nil {
+		return true
+	}
+	return !fi.ModTime().Equal(st.ModTime) || fi.Size() != st.Size
+}
