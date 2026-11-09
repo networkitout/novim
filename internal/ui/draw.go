@@ -16,6 +16,13 @@ var (
 	styleGutter  = tcell.StyleDefault.Foreground(tcell.ColorGray)
 	styleControl = tcell.StyleDefault.Foreground(tcell.ColorGray)
 	styleStatus  = tcell.StyleDefault.Reverse(true)
+	styleScroll  = tcell.StyleDefault.Foreground(tcell.ColorGray)
+)
+
+// Scrollbar glyphs.
+const (
+	glyphTrack = "░"
+	glyphThumb = "█"
 )
 
 // Draw clears the screen, draws every region of m, positions the cursor and
@@ -28,6 +35,7 @@ func Draw(s tcell.Screen, m Model) Layout {
 	if m.Ed != nil {
 		drawGutter(s, l.Gutter, m)
 		drawText(s, l.Text, m)
+		drawScrollbar(s, l, m)
 		placeCursor(s, l.Text, m)
 		drawStatus(s, l.Status, m)
 	}
@@ -84,28 +92,61 @@ func drawGutter(s tcell.Screen, r Rect, m Model) {
 }
 
 func drawText(s tcell.Screen, r Rect, m Model) {
+	from, to, hasSel := m.Ed.Selection()
 	for row := 0; row < r.H; row++ {
 		li := m.Ed.TopLine + row
 		if li >= m.Ed.Buf.LineCount() {
 			break
 		}
-		drawLine(s, r.X, r.Y+row, r.W, m.Ed.Buf.Line(li), m.Ed.LeftCol, m.Ed.TabWidth)
+		line := m.Ed.Buf.Line(li)
+		sel := span{}
+		if hasSel {
+			sel = lineSpan(li, len(line), from, to)
+		}
+		drawLine(s, r.X, r.Y+row, r.W, line, m.Ed.LeftCol, m.Ed.TabWidth, sel)
 	}
+}
+
+// span is the selected byte range [from, to) of one line; to == len(line)+1
+// means the line break is selected too. An empty span selects nothing.
+type span struct{ from, to int }
+
+func (sp span) has(col int) bool { return col >= sp.from && col < sp.to }
+
+// lineSpan is the part of the selection from..to that lies on line li, whose
+// length is n.
+func lineSpan(li, n int, from, to buffer.Pos) span {
+	if li < from.Line || li > to.Line {
+		return span{}
+	}
+	sp := span{0, n + 1}
+	if li == from.Line {
+		sp.from = from.Col
+	}
+	if li == to.Line {
+		sp.to = to.Col
+	}
+	return sp
 }
 
 // drawLine draws the part of line visible from display column left in a
 // row of width cells starting at screen column x0. Tabs are expanded; a
 // cluster cut by either edge is left blank; zero-width clusters take no cell.
-func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int) {
+// Selected clusters, and a selected line break, are drawn in reverse video.
+func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int, sel span) {
 	col := 0 // display column of the current cluster
 	for c := 0; c < len(line); {
 		n := buffer.NextCol(line, c)
 		cluster := line[c:n]
+		selected := sel.has(c)
 		c = n
 		cw := buffer.CellWidth(cluster, col, tabWidth)
 		g, style := "", styleText
 		if cluster != "\t" {
 			g, style = glyph(cluster)
+		}
+		if selected {
+			style = style.Reverse(true)
 		}
 		start := col
 		col += cw
@@ -115,14 +156,38 @@ func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int)
 		if start-left >= width {
 			return
 		}
-		if start < left || start-left+cw > width {
-			// cut by the left or right edge: tabs show their visible part as
-			// blanks (already cleared), other clusters are not drawn.
+		if cluster == "\t" {
+			// a tab shows its visible part as blanks, reversed when selected
+			if selected {
+				for x := max(start, left); x < min(col, left+width); x++ {
+					s.Put(x0+x-left, y, " ", style)
+				}
+			}
 			continue
 		}
-		if g != "" {
-			s.Put(x0+start-left, y, g, style)
+		if start < left || start-left+cw > width {
+			continue // cut by the left or right edge: not drawn
 		}
+		s.Put(x0+start-left, y, g, style)
+	}
+	if sel.has(len(line)) && col >= left && col-left < width {
+		s.Put(x0+col-left, y, " ", styleText.Reverse(true))
+	}
+}
+
+// drawScrollbar draws the track and the thumb in the scroll column.
+func drawScrollbar(s tcell.Screen, l Layout, m Model) {
+	r := l.Scroll
+	if r.W == 0 || r.H == 0 {
+		return
+	}
+	top, height := scrollThumb(l, m)
+	for row := 0; row < r.H; row++ {
+		g := glyphTrack
+		if row >= top && row < top+height {
+			g = glyphThumb
+		}
+		s.Put(r.X, r.Y+row, g, styleScroll)
 	}
 }
 

@@ -3,8 +3,12 @@ package ui
 import (
 	"strconv"
 
+	"novim/internal/buffer"
 	"novim/internal/editor"
 )
+
+// minScrollbarText is the narrowest text area that gets a scrollbar.
+const minScrollbarText = 10
 
 // Rect is a screen region; W or H is 0 when the region is absent.
 type Rect struct{ X, Y, W, H int }
@@ -33,7 +37,9 @@ func gutterWidth(lineCount int) int {
 
 // Compute divides a w x h screen: the text area fills everything except the
 // last row, which is the status bar. With fewer than two rows there is no
-// status bar; when the gutter would leave no text column it is dropped.
+// status bar; when the gutter would leave no text column it is dropped. The
+// rightmost column becomes the scrollbar when the lines do not all fit and
+// the text area is at least ten columns wide.
 func Compute(w, h int, m Model) Layout {
 	var l Layout
 	if w <= 0 || h <= 0 {
@@ -55,5 +61,107 @@ func Compute(w, h int, m Model) Layout {
 		l.Gutter = Rect{0, 0, gw, textH}
 	}
 	l.Text = Rect{gw, 0, w - gw, textH}
+	if m.Ed != nil && l.Text.W >= minScrollbarText && m.Ed.Buf.LineCount() > textH {
+		l.Text.W--
+		l.Scroll = Rect{w - 1, 0, 1, textH}
+	}
 	return l
+}
+
+// Region is a part of the screen, as reported by Hit.
+type Region int
+
+// The regions Hit distinguishes.
+const (
+	None Region = iota
+	InText
+	InGutter
+	InScroll
+	InTab
+	InMenu
+	InPrompt
+	InStatus
+)
+
+// Target is what lies under a screen cell. Pos is set for InText and
+// InGutter; Index is for tabs and menus.
+type Target struct {
+	Region Region
+	Pos    buffer.Pos
+	Index  int
+}
+
+func (r Rect) contains(x, y int) bool {
+	return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H
+}
+
+// Hit reports what is at screen cell (x, y). In the text area the position
+// is the grapheme boundary at or before the cell, the end of the line right
+// of its last character, and the end of the buffer below the last line. In
+// the gutter it is the start of the row's line.
+func Hit(l Layout, m Model, x, y int) Target {
+	switch {
+	case m.Ed != nil && l.Text.contains(x, y):
+		return Target{Region: InText, Pos: textPos(l.Text, m, x, y)}
+	case m.Ed != nil && l.Gutter.contains(x, y):
+		p := m.Ed.Buf.End()
+		if li := m.Ed.TopLine + y - l.Gutter.Y; li < m.Ed.Buf.LineCount() {
+			p = buffer.Pos{Line: li}
+		}
+		return Target{Region: InGutter, Pos: p}
+	case l.Scroll.contains(x, y):
+		return Target{Region: InScroll}
+	case l.Tabs.contains(x, y):
+		return Target{Region: InTab}
+	case l.Menu.contains(x, y):
+		return Target{Region: InMenu}
+	case l.Prompt.contains(x, y):
+		return Target{Region: InPrompt}
+	case l.Status.contains(x, y):
+		return Target{Region: InStatus}
+	}
+	return Target{Region: None}
+}
+
+// textPos maps a cell of the text area r to a buffer position.
+func textPos(r Rect, m Model, x, y int) buffer.Pos {
+	ed := m.Ed
+	li := ed.TopLine + y - r.Y
+	if li >= ed.Buf.LineCount() {
+		return ed.Buf.End()
+	}
+	line := ed.Buf.Line(li)
+	return buffer.Pos{Line: li, Col: buffer.DisplayToCol(line, x-r.X+ed.LeftCol, ed.TabWidth)}
+}
+
+// scrollRange returns the number of rows the scrollbar represents and the
+// largest TopLine that still fills the text area.
+func scrollRange(l Layout, m Model) (total, maxTop int) {
+	total = m.Ed.Buf.LineCount()
+	return total, max(0, total-l.Scroll.H)
+}
+
+// scrollThumb returns the first scrollbar row of the thumb and its height.
+func scrollThumb(l Layout, m Model) (top, height int) {
+	rows := l.Scroll.H
+	total, maxTop := scrollRange(l, m)
+	height = max(1, rows*rows/total)
+	if maxTop == 0 {
+		return 0, height
+	}
+	top = min(m.Ed.TopLine, maxTop) * (rows - height) / maxTop
+	return top, height
+}
+
+// ScrollTopAt is the TopLine that a press on scrollbar row y (a screen row,
+// clamped to the scrollbar) asks for: the top row shows the start of the
+// buffer, the bottom row its last page. It is 0 without a scrollbar.
+func ScrollTopAt(l Layout, m Model, y int) int {
+	rows := l.Scroll.H
+	if rows <= 1 {
+		return 0
+	}
+	_, maxTop := scrollRange(l, m)
+	row := min(max(y-l.Scroll.Y, 0), rows-1)
+	return (row*maxTop + (rows-1)/2) / (rows - 1)
 }

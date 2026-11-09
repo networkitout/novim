@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,13 +10,16 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
 
+	"novim/internal/clipboard"
 	"novim/internal/config"
 	"novim/internal/keymap"
 	"novim/internal/ui"
 )
 
 // newTestApp returns an App on a w x h simulation screen with default
-// settings, config and state paths inside a temporary directory.
+// settings, config and state paths inside a temporary directory. Its
+// clipboard writes OSC 52 to a buffer (see ttyOutput) and never runs
+// external tools.
 func newTestApp(t *testing.T, w, h int) (*App, tcell.SimulationScreen) {
 	t.Helper()
 	s := tcell.NewSimulationScreen("UTF-8")
@@ -30,6 +34,10 @@ func newTestApp(t *testing.T, w, h int) (*App, tcell.SimulationScreen) {
 		StateDir:   filepath.Join(dir, "state"),
 		Config:     config.Default(),
 		Keys:       keymap.Defaults(),
+		Clipboard: &clipboard.Clipboard{
+			TTY:    &bytes.Buffer{},
+			Getenv: func(string) string { return "" },
+		},
 	})
 	return a, s
 }
@@ -87,4 +95,9 @@ func writeFile(t *testing.T, name, content string) string {
 		t.Fatal(err)
 	}
 	return p
+}
+
+// ttyOutput returns what the app's clipboard has written to the terminal.
+func ttyOutput(a *App) string {
+	return a.opts.Clipboard.TTY.(*bytes.Buffer).String()
 }

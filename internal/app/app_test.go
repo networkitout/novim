@@ -508,7 +508,7 @@ func TestExecCoversEveryCommand(t *testing.T) {
 	}
 	a, s := newTestApp(t, 40, 6)
 	a.NewTab()
-	press(a, "Ctrl+Z")
+	press(a, "Ctrl+F")
 	if !strings.HasPrefix(statusRow(s), "Not available yet") {
 		t.Errorf("status = %q", statusRow(s))
 	}

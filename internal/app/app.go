@@ -9,6 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
+	"novim/internal/clipboard"
 	"novim/internal/config"
 	"novim/internal/editor"
 	"novim/internal/fileio"
@@ -23,7 +24,8 @@ const statusDuration = 3 * time.Second
 type Options struct {
 	ConfigPath, StateDir string
 	Config               config.Config
-	Keys                 *keymap.Map // nil means keymap.Defaults()
+	Keys                 *keymap.Map          // nil means keymap.Defaults()
+	Clipboard            *clipboard.Clipboard // nil means an internal-only clipboard
 }
 
 // App is the running editor.
@@ -40,6 +42,12 @@ type App struct {
 
 	quit bool
 
+	// follow is set by key events and clicks, cleared by wheel and scrollbar
+	// scrolling: Draw keeps the cursor visible only while it is set.
+	follow bool
+	mouse  mouseState
+	paste  pasteState
+
 	// Seams for tests.
 	now  func() time.Time
 	save func(path, content string) (fileio.Stamp, bool, error)
@@ -50,9 +58,13 @@ func New(s tcell.Screen, o Options) *App {
 	if o.Keys == nil {
 		o.Keys = keymap.Defaults()
 	}
+	if o.Clipboard == nil {
+		o.Clipboard = &clipboard.Clipboard{}
+	}
 	return &App{
 		screen:      s,
 		opts:        o,
+		follow:      true,
 		statusDelay: statusDuration,
 		now:         time.Now,
 		save:        fileio.Save,
@@ -92,14 +104,22 @@ func (a *App) model() ui.Model {
 	}
 }
 
-// Draw scrolls the active buffer so the cursor is visible and redraws the
-// screen.
-func (a *App) Draw() {
+// layout returns the screen layout for the active tab and its model.
+func (a *App) layout() (ui.Layout, ui.Model) {
 	m := a.model()
 	w, h := a.screen.Size()
-	l := ui.Compute(w, h, m)
+	return ui.Compute(w, h, m), m
+}
+
+// Draw redraws the screen. Unless the view was scrolled by the wheel or the
+// scrollbar since the last key or click, it first scrolls the active buffer
+// so the cursor is visible.
+func (a *App) Draw() {
+	l, m := a.layout()
 	m.Ed.PageRows = l.Text.H
-	m.Ed.EnsureVisible(l.Text.H, l.Text.W)
+	if a.follow {
+		m.Ed.EnsureVisible(l.Text.H, l.Text.W)
+	}
 	ui.Draw(a.screen, m)
 }
 
@@ -107,7 +127,9 @@ func (a *App) Draw() {
 // finalised.
 func (a *App) Run() error {
 	for !a.quit {
-		a.Draw()
+		if !a.paste.active { // a paste arrives as one key event per character
+			a.Draw()
+		}
 		ev := a.screen.PollEvent()
 		if ev == nil {
 			return nil
@@ -118,11 +140,24 @@ func (a *App) Run() error {
 }
 
 // HandleEvent processes one event and reports whether the editor should
-// quit.
+// quit. Keys between the start and end of a bracketed paste are pasted text,
+// never commands.
 func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
+	if _, isKey := ev.(*tcell.EventKey); isKey && a.paste.stale(a.now()) {
+		a.endPaste()
+	}
 	switch ev := ev.(type) {
+	case *tcell.EventPaste:
+		a.handlePaste(ev)
 	case *tcell.EventKey:
+		if a.paste.active {
+			a.paste.addKey(ev, a.now())
+			break
+		}
+		a.follow = true
 		a.handleKey(ev)
+	case *tcell.EventMouse:
+		a.handleMouse(ev)
 	case *tcell.EventResize:
 		a.screen.Sync()
 		a.Draw()
@@ -199,8 +234,21 @@ func (a *App) Exec(cmd keymap.Command) {
 		ed.Outdent()
 	case "cancel":
 		ed.ClearSelection()
+	case "edit.undo":
+		ed.Undo()
+	case "edit.redo":
+		ed.Redo()
+	case "edit.cut":
+		if text := ed.Cut(); text != "" {
+			a.opts.Clipboard.Copy(text)
+		}
+	case "edit.copy":
+		a.opts.Clipboard.Copy(ed.Copy())
+	case "edit.paste":
+		ed.Paste(a.opts.Clipboard.Paste())
+	case "edit.selectall":
+		ed.SelectAll()
 	case "file.new", "file.open", "file.saveas", "file.close",
-		"edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste", "edit.selectall",
 		"search.find", "search.next", "search.prev", "search.replace", "search.goto",
 		"view.linenumbers", "view.softwrap", "view.whitespace",
 		"help.keys", "help.about", "menu.open",

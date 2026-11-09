@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -11,6 +12,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 
 	"novim/internal/app"
+	"novim/internal/clipboard"
 	"novim/internal/config"
 	"novim/internal/keymap"
 )
@@ -39,12 +41,25 @@ func run() int {
 // when the editor panics.
 func session(s tcell.Screen, args []string) error {
 	defer s.Fini()
-	s.EnableMouse()
+	s.EnableMouse(tcell.MouseDragEvents)
 	s.EnablePaste()
+
+	// novim writes OSC 52 itself: tcell's SetClipboard only does so for
+	// terminals named xterm*, which excludes tmux and screen.
+	var tty io.Writer
+	if t, ok := s.Tty(); ok && t != nil {
+		tty = t
+	}
 
 	cfgPath := config.Path()
 	cfg, keys, problems := loadConfig(cfgPath)
-	a := app.New(s, app.Options{ConfigPath: cfgPath, StateDir: stateDir(), Config: cfg, Keys: keys})
+	a := app.New(s, app.Options{
+		ConfigPath: cfgPath,
+		StateDir:   stateDir(),
+		Config:     cfg,
+		Keys:       keys,
+		Clipboard:  clipboard.New(tty),
+	})
 
 	// Full argument parsing arrives in Task 11.
 	if len(args) > 0 {

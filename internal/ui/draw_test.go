@@ -138,7 +138,8 @@ func TestDrawTinySizes(t *testing.T) {
 func TestComputeLayout(t *testing.T) {
 	m := model(strings.Repeat("x\n", 120)) // 121 lines: 3 digits
 	l := Compute(40, 10, m)
-	if l.Gutter != (Rect{0, 0, 7, 9}) || l.Text != (Rect{7, 0, 33, 9}) || l.Status != (Rect{0, 9, 40, 1}) {
+	if l.Gutter != (Rect{0, 0, 7, 9}) || l.Text != (Rect{7, 0, 32, 9}) || l.Scroll != (Rect{39, 0, 1, 9}) ||
+		l.Status != (Rect{0, 9, 40, 1}) {
 		t.Errorf("layout = %+v", l)
 	}
 	if l = Compute(7, 10, m); l.Gutter.W != 0 || l.Text.W != 7 {
@@ -148,7 +149,7 @@ func TestComputeLayout(t *testing.T) {
 		t.Errorf("one-row layout should drop the status bar: %+v", l)
 	}
 	m.LineNumbers = false
-	if l = Compute(40, 10, m); l.Gutter.W != 0 || l.Text.W != 40 {
+	if l = Compute(40, 10, m); l.Gutter.W != 0 || l.Text.W != 39 {
 		t.Errorf("no line numbers: %+v", l)
 	}
 }
@@ -256,5 +257,100 @@ func TestDrawGraphemeClusters(t *testing.T) {
 	cells, _, _ := s.GetContents()
 	if got := string(cells[lay.Gutter.W].Runes); got != flag {
 		t.Errorf("flag cell = %q", got)
+	}
+}
+
+// reversed reports, for each cell of row y from x0 to x1 (exclusive),
+// whether it is drawn in reverse video.
+func reversed(s tcell.SimulationScreen, y, x0, x1 int) string {
+	cells, w, _ := s.GetContents()
+	var sb strings.Builder
+	for x := x0; x < x1; x++ {
+		if _, _, attr := cells[y*w+x].Style.Decompose(); attr&tcell.AttrReverse != 0 {
+			sb.WriteByte('R')
+		} else {
+			sb.WriteByte('.')
+		}
+	}
+	return sb.String()
+}
+
+func TestDrawSelection(t *testing.T) {
+	s := newScreen(t, 20, 4)
+	m := model("hello world\nab\ncd")
+	m.LineNumbers = false
+	m.Ed.SetCursor(buffer.Pos{Line: 0, Col: 6}, false)
+	m.Ed.SetCursor(buffer.Pos{Line: 2, Col: 1}, true)
+	Draw(s, m)
+	// row 0: "world" plus its line break; row 1: "ab" plus break; row 2: "c".
+	if got := reversed(s, 0, 0, 13); got != "......RRRRRR." {
+		t.Errorf("row 0 = %s", got)
+	}
+	if got := reversed(s, 1, 0, 4); got != "RRR." {
+		t.Errorf("row 1 = %s", got)
+	}
+	if got := reversed(s, 2, 0, 3); got != "R.." {
+		t.Errorf("row 2 = %s", got)
+	}
+	if got := lines(s)[0]; got != "hello world" {
+		t.Errorf("text changed: %q", got)
+	}
+}
+
+func TestDrawSelectionReversedAnchor(t *testing.T) {
+	s := newScreen(t, 20, 3)
+	m := model("abcdef")
+	m.LineNumbers = false
+	m.Ed.SetCursor(buffer.Pos{Col: 4}, false)
+	m.Ed.SetCursor(buffer.Pos{Col: 1}, true)
+	Draw(s, m)
+	if got := reversed(s, 0, 0, 7); got != ".RRR..." {
+		t.Errorf("row = %s", got)
+	}
+}
+
+func TestDrawSelectionTabsAndControls(t *testing.T) {
+	s := newScreen(t, 20, 3)
+	m := model("\tx\x01y")
+	m.LineNumbers = false
+	m.Ed.SelectAll()
+	Draw(s, m)
+	// tab (4 cells), x, ␁, y; the last line has no line break to show.
+	if got := reversed(s, 0, 0, 8); got != "RRRRRRR." {
+		t.Errorf("row = %s", got)
+	}
+	cells, _, _ := s.GetContents()
+	if fg, _, _ := cells[5].Style.Decompose(); fg != tcell.ColorGray {
+		t.Errorf("selected control glyph colour = %v", fg)
+	}
+}
+
+func TestDrawSelectionScrolled(t *testing.T) {
+	s := newScreen(t, 5, 2) // 5 text columns, no gutter
+	m := model("abcdefgh\nx")
+	m.LineNumbers = false
+	m.Ed.SelectAll()
+	m.Ed.LeftCol = 4
+	Draw(s, m)
+	// "efgh" then the line break at display column 8 (screen 4).
+	if got := reversed(s, 0, 0, 5); got != "RRRRR" {
+		t.Errorf("row = %s", got)
+	}
+	m.Ed.LeftCol = 0
+	Draw(s, m)
+	if got := reversed(s, 0, 0, 5); got != "RRRRR" {
+		t.Errorf("unscrolled row = %s", got)
+	}
+}
+
+func TestDrawEmptySelectionNotShown(t *testing.T) {
+	s := newScreen(t, 20, 3)
+	m := model("abc")
+	m.LineNumbers = false
+	m.Ed.SetCursor(buffer.Pos{Col: 1}, false)
+	m.Ed.SetCursor(buffer.Pos{Col: 1}, true) // anchor == cursor
+	Draw(s, m)
+	if got := reversed(s, 0, 0, 4); got != "...." {
+		t.Errorf("row = %s", got)
 	}
 }
