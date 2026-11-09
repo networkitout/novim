@@ -17,14 +17,16 @@ func (e *Editor) Move(m Motion, extend bool) {
 		e.desired = -1
 	}
 	if !extend && e.HasSel && (m == Left || m == Right) {
-		from, to, _ := e.orderedSel()
-		if m == Left {
-			e.Cursor = from
-		} else {
-			e.Cursor = to
+		if from, to, ok := e.orderedSel(); ok {
+			if m == Left {
+				e.Cursor = from
+			} else {
+				e.Cursor = to
+			}
+			e.HasSel = false
+			return
 		}
-		e.HasSel = false
-		return
+		e.HasSel = false // empty selection: fall through to a normal move
 	}
 	e.beginSelection(extend)
 

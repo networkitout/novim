@@ -325,3 +325,29 @@ func TestScrollBy(t *testing.T) {
 		t.Fatalf("wrapped next line: %d/%d", w.TopLine, w.TopSub)
 	}
 }
+
+func TestEmptySelectionDoesNotCollapseToOrigin(t *testing.T) {
+	e := New("abcdefgh")
+	e.SetCursor(pos(0, 3), false)
+	e.Move(Right, true)
+	e.Move(Left, true) // anchor == cursor, HasSel still true
+	e.Move(Left, false)
+	if e.HasSel || e.Cursor != pos(0, 2) {
+		t.Fatalf("left: HasSel=%v cursor=%v", e.HasSel, e.Cursor)
+	}
+
+	e.SetCursor(pos(0, 3), false)
+	e.Move(Right, true)
+	e.Move(Left, true)
+	e.Move(Right, false)
+	if e.HasSel || e.Cursor != pos(0, 4) {
+		t.Fatalf("right: HasSel=%v cursor=%v", e.HasSel, e.Cursor)
+	}
+
+	e = New("")
+	e.SelectAll()
+	e.Move(Left, false)
+	if e.Cursor != pos(0, 0) || e.HasSel {
+		t.Fatalf("empty buffer: %v", e.Cursor)
+	}
+}
