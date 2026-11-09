@@ -381,6 +381,9 @@ func TestSaveFailureLeavesOriginal(t *testing.T) {
 	if !errors.Is(err, os.ErrPermission) {
 		t.Fatalf("expected the original permission error, got %v", err)
 	}
+	if errors.Is(err, ErrDamaged) {
+		t.Fatal("open failure must not report ErrDamaged")
+	}
 	if read(t, p) != "orig\n" {
 		t.Fatal("original modified")
 	}
@@ -435,6 +438,9 @@ func TestSaveRenameFailureAndInPlaceFailureReturnsOriginalError(t *testing.T) {
 	_, inPlace, err := Save(p, "new\n")
 	if !errors.Is(err, injected) || inPlace {
 		t.Fatalf("err=%v inPlace=%v", err, inPlace)
+	}
+	if errors.Is(err, ErrDamaged) {
+		t.Fatal("open failure must not report ErrDamaged")
 	}
 	if read(t, p) != "orig\n" {
 		t.Fatal("original modified")
@@ -511,4 +517,73 @@ func TestChangedZeroStamp(t *testing.T) {
 	if !Changed(p, Stamp{}) {
 		t.Fatal("zero stamp, file now exists: expected true")
 	}
+}
+
+func hardLinked(t *testing.T, old string) (dir, a, b string) {
+	t.Helper()
+	dir = t.TempDir()
+	a = filepath.Join(dir, "a")
+	b = filepath.Join(dir, "b")
+	write(t, a, []byte(old), 0o644)
+	if err := os.Link(a, b); err != nil {
+		t.Skip("hard links unavailable:", err)
+	}
+	return
+}
+
+func TestSaveInPlaceShorterContent(t *testing.T) {
+	_, a, b := hardLinked(t, "long old content\n")
+	if _, inPlace, err := Save(a, "x\n"); err != nil || !inPlace {
+		t.Fatalf("err=%v inPlace=%v", err, inPlace)
+	}
+	if read(t, a) != "x\n" || read(t, b) != "x\n" {
+		t.Fatalf("content %q", read(t, a))
+	}
+}
+
+func TestSaveInPlaceLongerContent(t *testing.T) {
+	_, a, _ := hardLinked(t, "ab\n")
+	want := "a much longer replacement\nwith two lines\n"
+	if _, _, err := Save(a, want); err != nil {
+		t.Fatal(err)
+	}
+	if read(t, a) != want {
+		t.Fatalf("content %q", read(t, a))
+	}
+}
+
+func TestSaveHardLinkSyncFailureIsDamaged(t *testing.T) {
+	_, a, _ := hardLinked(t, "old\n")
+	injected := errors.New("injected sync failure")
+	old := syncFile
+	syncFile = func(*os.File) error { return injected }
+	t.Cleanup(func() { syncFile = old })
+	_, _, err := Save(a, "new\n")
+	if !errors.Is(err, ErrDamaged) || !errors.Is(err, injected) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSaveFallbackThenInPlaceFailureIsDamaged(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "f")
+	write(t, p, []byte("old content\n"), 0o644)
+	renameErr := errors.New("injected rename failure")
+	syncErr := errors.New("injected second sync failure")
+	oldR, oldS := renameFile, syncFile
+	calls := 0
+	renameFile = func(string, string) error { return renameErr }
+	syncFile = func(f *os.File) error {
+		calls++
+		if calls == 2 {
+			return syncErr
+		}
+		return f.Sync()
+	}
+	t.Cleanup(func() { renameFile, syncFile = oldR, oldS })
+	_, inPlace, err := Save(p, "new\n")
+	if inPlace || !errors.Is(err, ErrDamaged) || !errors.Is(err, renameErr) || !errors.Is(err, syncErr) {
+		t.Fatalf("err=%v inPlace=%v", err, inPlace)
+	}
+	noTemps(t, dir)
 }

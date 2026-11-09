@@ -23,6 +23,9 @@ const MaxSize = 200 << 20
 var (
 	ErrTooLarge   = errors.New("file too large (over 200 MB)")
 	ErrNotRegular = errors.New("not a regular file")
+	// ErrDamaged marks a failed in-place write after the file was opened:
+	// what is on disk may be partly written.
+	ErrDamaged = errors.New("file on disk may be incomplete")
 )
 
 // Stamp identifies a version of a file on disk.
@@ -126,7 +129,10 @@ func Save(path, content string) (st Stamp, inPlace bool, err error) {
 
 	if exists {
 		if sys, ok := fi.Sys().(*syscall.Stat_t); ok && uint64(sys.Nlink) > 1 {
-			if err := writeInPlace(target, content); err != nil {
+			if opened, err := writeInPlace(target, content); err != nil {
+				if opened {
+					err = errors.Join(ErrDamaged, err)
+				}
 				return Stamp{}, false, err
 			}
 			return stampOf(target), true, nil
@@ -169,7 +175,16 @@ func Save(path, content string) (st Stamp, inPlace bool, err error) {
 		os.Remove(tmp)
 		return fallback(target, content, exists, err)
 	}
+	syncDir(filepath.Dir(target))
 	return stampOf(target), false, nil
+}
+
+// syncDir fsyncs a directory so a rename is durable; errors are ignored.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		d.Close()
+	}
 }
 
 // fallback rewrites an existing target in place after the atomic route
@@ -178,26 +193,35 @@ func fallback(target, content string, exists bool, origErr error) (Stamp, bool, 
 	if !exists {
 		return Stamp{}, false, origErr
 	}
-	if err := writeInPlace(target, content); err != nil {
+	if opened, err := writeInPlace(target, content); err != nil {
+		if opened {
+			return Stamp{}, false, errors.Join(origErr, ErrDamaged, err)
+		}
 		return Stamp{}, false, origErr
 	}
 	return stampOf(target), true, nil
 }
 
-func writeInPlace(target, content string) error {
-	f, err := os.OpenFile(target, os.O_WRONLY|os.O_TRUNC, 0)
+// writeInPlace overwrites target without truncating up front. opened reports
+// whether the file was opened; when false and err != nil nothing was touched.
+func writeInPlace(target, content string) (opened bool, err error) {
+	f, err := os.OpenFile(target, os.O_WRONLY, 0)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if _, err := f.WriteString(content); err != nil {
 		f.Close()
-		return err
+		return true, err
+	}
+	if err := f.Truncate(int64(len(content))); err != nil {
+		f.Close()
+		return true, err
 	}
 	if err := syncFile(f); err != nil {
 		f.Close()
-		return err
+		return true, err
 	}
-	return f.Close()
+	return true, f.Close()
 }
 
 // createTemp exclusively creates ".<name>.novim-tmp-<random>" beside target.
