@@ -3,6 +3,8 @@ package buffer
 import (
 	"reflect"
 	"testing"
+
+	"github.com/rivo/uniseg"
 )
 
 func TestGraphemeStep(t *testing.T) {
@@ -88,6 +90,23 @@ func TestControlWidth(t *testing.T) {
 		t.Fatal()
 	}
 	if ColToDisplay("\ta", 1, 4) != 4 { // tab unchanged
+		t.Fatal()
+	}
+}
+
+func TestEmojiWidthsMatchUniseg(t *testing.T) {
+	flag := string([]rune{0x1F1EF, 0x1F1F5}) // regional-indicator pair
+	heart := string([]rune{0x2764, 0xFE0F})  // emoji presentation sequence
+	family := string([]rune{0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467})
+	for _, s := range []string{flag, heart, family, "a", "é", "日"} {
+		if got, want := ColToDisplay(s, len(s), 4), uniseg.StringWidth(s); got != want {
+			t.Fatalf("%q: got %d want %d", s, got, want)
+		}
+	}
+	if ColToDisplay(flag, len(flag), 4) != 2 || ColToDisplay(heart, len(heart), 4) != 2 {
+		t.Fatal()
+	}
+	if NextCol(flag+"x", 0) != len(flag) { // the flag is one cluster
 		t.Fatal()
 	}
 }

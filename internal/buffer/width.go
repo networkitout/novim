@@ -3,7 +3,6 @@ package buffer
 import (
 	"unicode/utf8"
 
-	"github.com/mattn/go-runewidth"
 	"github.com/rivo/uniseg"
 )
 
@@ -51,7 +50,7 @@ func cellWidth(cluster string, x, tabWidth int) int {
 	if r, _ := utf8.DecodeRuneInString(cluster); IsControl(r) {
 		return 1
 	}
-	return runewidth.StringWidth(cluster)
+	return uniseg.StringWidth(cluster)
 }
 
 // IsControl reports whether r is a control character that is displayed as a
