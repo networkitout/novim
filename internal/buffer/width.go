@@ -1,0 +1,118 @@
+package buffer
+
+import (
+	"github.com/mattn/go-runewidth"
+	"github.com/rivo/uniseg"
+)
+
+// NextCol returns the next grapheme boundary after col; len(line) at the end.
+func NextCol(line string, col int) int {
+	if col >= len(line) {
+		return len(line)
+	}
+	if col < 0 {
+		col = 0
+	}
+	cluster, _, _, _ := uniseg.FirstGraphemeClusterInString(line[col:], -1)
+	return col + len(cluster)
+}
+
+// PrevCol returns the previous grapheme boundary before col; 0 at the start.
+func PrevCol(line string, col int) int {
+	if col > len(line) {
+		col = len(line)
+	}
+	prev := 0
+	for c := 0; c < col; c = NextCol(line, c) {
+		prev = c
+	}
+	return prev
+}
+
+// floorBoundary returns the largest grapheme boundary <= col.
+func floorBoundary(line string, col int) int {
+	b := 0
+	for c := 0; c <= col && c < len(line); c = NextCol(line, c) {
+		b = c
+	}
+	return b
+}
+
+// cellWidth is the display width of one cluster starting at display column x.
+func cellWidth(cluster string, x, tabWidth int) int {
+	if cluster == "\t" {
+		if tabWidth <= 0 {
+			return 1
+		}
+		return tabWidth - x%tabWidth
+	}
+	return runewidth.StringWidth(cluster)
+}
+
+// ColToDisplay returns the display column of byte offset col in line.
+func ColToDisplay(line string, col, tabWidth int) int {
+	x := 0
+	for c := 0; c < col && c < len(line); {
+		n := NextCol(line, c)
+		x += cellWidth(line[c:n], x, tabWidth)
+		c = n
+	}
+	return x
+}
+
+// DisplayToCol returns the nearest grapheme boundary at or before display
+// column x.
+func DisplayToCol(line string, x, tabWidth int) int {
+	cur := 0
+	for c := 0; c < len(line); {
+		n := NextCol(line, c)
+		cur += cellWidth(line[c:n], cur, tabWidth)
+		if cur > x {
+			return c
+		}
+		c = n
+	}
+	return len(line)
+}
+
+// WrapLine returns the byte column at which each visual row of line starts,
+// for a display width; the first entry is always 0. Rows break after a space
+// when possible, otherwise at the cluster that would overflow. Trailing
+// spaces and tabs may hang past the width. A width <= 0 disables wrapping.
+// Tab stops are measured from the start of each visual row.
+func WrapLine(line string, width, tabWidth int) []int {
+	rows := []int{0}
+	if width <= 0 {
+		return rows
+	}
+	start, x, lastBreak := 0, 0, -1
+	for c := 0; c < len(line); {
+		n := NextCol(line, c)
+		cluster := line[c:n]
+		blank := cluster == " " || cluster == "\t"
+		w := cellWidth(cluster, x, tabWidth)
+		if !blank && x+w > width && c > start {
+			if lastBreak > start {
+				start = lastBreak
+				x = ColToDisplayFrom(line, start, c, tabWidth)
+			} else {
+				start, x = c, 0
+			}
+			rows = append(rows, start)
+			lastBreak = -1
+			w = cellWidth(cluster, x, tabWidth)
+		}
+		x += w
+		if blank {
+			lastBreak = n
+		}
+		c = n
+	}
+	return rows
+}
+
+// ColToDisplayFrom measures the display width of line[from:to], with tab
+// stops counted from from.
+func ColToDisplayFrom(line string, from, to, tabWidth int) int {
+	return ColToDisplay(line[from:to], to-from, tabWidth)
+}
