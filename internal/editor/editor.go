@@ -53,6 +53,8 @@ type Editor struct {
 	Now func() time.Time // injectable clock
 
 	desired int // remembered display column for vertical moves; -1 when unset
+
+	lastTyped time.Time // when InsertText last ran, for undo grouping
 }
 
 // New returns an editor holding text, which uses "\n" line endings.
