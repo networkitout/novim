@@ -61,14 +61,12 @@ func session(s tcell.Screen, args []string) error {
 		Clipboard:  clipboard.New(tty),
 	})
 
-	// Full argument parsing arrives in Task 11.
+	// Full argument parsing arrives in Task 11. The app starts with one
+	// empty tab, which the file replaces.
 	if len(args) > 0 {
 		if err := a.Open(args[0], 0, 0); err != nil {
-			a.NewTab()
 			problems = append(problems, fmt.Sprintf("Cannot open %s: %v", args[0], err))
 		}
-	} else {
-		a.NewTab()
 	}
 	if len(problems) > 0 {
 		a.SetStatus(strings.Join(problems, "; "))

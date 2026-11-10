@@ -214,3 +214,116 @@ func promptHit(r Rect, pv *PromptView, x, y int) Target {
 	}
 	return Target{Region: InPrompt, Index: y - r.Y}
 }
+
+// DialogView is an open confirmation dialog, drawn on the prompt row as the
+// message, two spaces, then each button as "[ Label ]" two spaces apart, the
+// focused one in reverse video. When the row is too narrow the message is
+// shortened (ending in "…") before any button is cut.
+type DialogView struct {
+	Message string
+	Buttons []string
+	Focus   int // index of the focused button
+}
+
+const dialogGap = 2 // cells between the message and each button
+
+var (
+	styleDialogMessage = tcell.StyleDefault.Bold(true)
+	styleButton        = tcell.StyleDefault
+	styleButtonFocus   = tcell.StyleDefault.Reverse(true)
+)
+
+// dialogButton is one button of a dialog as placed on its row.
+type dialogButton struct {
+	x, w  int
+	text  string
+	style tcell.Style
+}
+
+// dialogGeom is where the parts of a dialog go on its row.
+type dialogGeom struct {
+	message string // the message as drawn, possibly shortened; "" when dropped
+	buttons []dialogButton
+}
+
+// layoutDialog places dv in the row r: a one-cell margin, the message, then
+// the buttons.
+func layoutDialog(r Rect, dv *DialogView) dialogGeom {
+	var g dialogGeom
+	buttonsW := 0
+	for i, b := range dv.Buttons {
+		text := "[ " + b + " ]"
+		w := uniseg.StringWidth(text)
+		st := styleButton
+		if i == dv.Focus {
+			st = styleButtonFocus
+		}
+		g.buttons = append(g.buttons, dialogButton{w: w, text: text, style: st})
+		if i > 0 {
+			buttonsW += dialogGap
+		}
+		buttonsW += w
+	}
+	x := r.X + 1
+	if avail := r.W - 1 - dialogGap - buttonsW; avail > 0 && dv.Message != "" {
+		g.message = shorten(dv.Message, avail)
+		x += uniseg.StringWidth(g.message) + dialogGap
+	}
+	for i := range g.buttons {
+		if i > 0 {
+			x += dialogGap
+		}
+		g.buttons[i].x = x
+		x += g.buttons[i].w
+	}
+	return g
+}
+
+// shorten returns s if it fits in w cells, else its longest prefix of whole
+// grapheme clusters that fits in w-1 cells followed by "…".
+func shorten(s string, w int) string {
+	if uniseg.StringWidth(s) <= w {
+		return s
+	}
+	used, end := 0, 0
+	rest := s
+	for rest != "" {
+		var cluster string
+		cluster, rest, _, _ = uniseg.FirstGraphemeClusterInString(rest, -1)
+		cw := uniseg.StringWidth(cluster)
+		if used+cw > w-1 {
+			break
+		}
+		used += cw
+		end += len(cluster)
+	}
+	return s[:end] + "…"
+}
+
+// drawDialog draws dv on the first row of r. No cursor is shown.
+func drawDialog(s tcell.Screen, r Rect, dv *DialogView) {
+	if r.H == 0 || r.W == 0 {
+		return
+	}
+	g := layoutDialog(r, dv)
+	right := r.X + r.W
+	if g.message != "" {
+		putText(s, r.X+1, r.Y, right-r.X-1, g.message, styleDialogMessage)
+	}
+	for _, b := range g.buttons {
+		if b.x >= right {
+			break
+		}
+		putText(s, b.x, r.Y, right-b.x, b.text, b.style)
+	}
+}
+
+// dialogHit reports the button at column x of the dialog row r, if any.
+func dialogHit(r Rect, dv *DialogView, x int) Target {
+	for i, b := range layoutDialog(r, dv).buttons {
+		if x >= b.x && x < b.x+b.w && x < r.X+r.W {
+			return Target{Region: InButton, Index: i}
+		}
+	}
+	return Target{Region: None}
+}

@@ -189,6 +189,7 @@ func TestRunReturnsOnQuit(t *testing.T) {
 	a.NewTab()
 	s.InjectKey(tcell.KeyRune, 'x', tcell.ModNone)
 	s.InjectKey(tcell.KeyCtrlQ, 0, tcell.ModCtrl)
+	s.InjectKey(tcell.KeyRune, 'd', tcell.ModNone) // Don't save
 	done := make(chan error, 1)
 	go func() { done <- a.Run() }()
 	select {
@@ -307,8 +308,8 @@ func TestOpenErrorReturned(t *testing.T) {
 	if err := a.Open(t.TempDir(), 0, 0); err == nil {
 		t.Error("opening a directory should fail")
 	}
-	if len(a.tabs) != 0 {
-		t.Errorf("failed open added a tab")
+	if len(a.tabs) != 1 || a.Active().Ed.Path != "" {
+		t.Errorf("failed open changed the tabs")
 	}
 }
 
@@ -331,8 +332,8 @@ func TestReadOnlyNote(t *testing.T) {
 		t.Errorf("buffer = %q", got)
 	}
 	press(a, "Ctrl+S")
-	if !strings.Contains(statusRow(s), "No file name — use Save as (Alt+S)") {
-		t.Errorf("status = %q", statusRow(s))
+	if a.prompt == nil || a.prompt.label != "Save as" {
+		t.Error("Ctrl+S on a read-only file did not open Save as")
 	}
 }
 
@@ -353,14 +354,13 @@ func TestUnnamedSave(t *testing.T) {
 	a.NewTab()
 	typeText(a, "x")
 	press(a, "Ctrl+S")
-	if !strings.Contains(statusRow(s), "No file name — use Save as (Alt+S)") {
-		t.Errorf("status = %q", statusRow(s))
+	if a.prompt == nil || a.prompt.label != "Save as" {
+		t.Error("Ctrl+S on an unnamed buffer did not open Save as")
 	}
 	if !a.Active().Ed.Modified() {
 		t.Error("unnamed buffer should stay modified")
 	}
-	a.status = ""
-	a.Draw()
+	press(a, "Esc")
 	if !strings.HasPrefix(statusRow(s), "untitled ●") {
 		t.Errorf("status = %q", statusRow(s))
 	}
@@ -508,7 +508,7 @@ func TestExecCoversEveryCommand(t *testing.T) {
 	}
 	a, s := newTestApp(t, 40, 6)
 	a.NewTab()
-	press(a, "Alt+S")
+	press(a, "F1")
 	if !strings.HasPrefix(statusRow(s), "Not available yet") {
 		t.Errorf("status = %q", statusRow(s))
 	}

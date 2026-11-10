@@ -30,7 +30,8 @@ type Model struct {
 	Prompt       *PromptView    // the open prompt, nil when none
 	Matches      []search.Match // underlined in the text, in document order
 	CurrentMatch int            // index in Matches of the current match (drawn as the selection), -1 when none
-	// fields added by later tasks: Tabs, Menu, Spans, ShowWhitespace, Dialog
+	Dialog       *DialogView    // the open confirmation dialog, nil when none; it hides Prompt
+	// fields added by later tasks: Tabs, Menu, Spans, ShowWhitespace
 }
 
 // gutterWidth is the width of " 12 │ ": a leading space, the right-aligned
@@ -40,9 +41,10 @@ func gutterWidth(lineCount int) int {
 }
 
 // Compute divides a w x h screen: the text area fills everything except the
-// last row, which is the status bar, and the prompt rows above it (one per
-// field) while a prompt is open. With fewer than two rows there is no status
-// bar; the prompt keeps at least one row even when that leaves no text row.
+// last row, which is the status bar, and the prompt rows above it: one per
+// field while a prompt is open, one while a dialog is (which hides the
+// prompt). With fewer than two rows there is no status bar; the prompt keeps
+// at least one row even when that leaves no text row.
 // When the gutter would leave no text column it is dropped. The rightmost
 // column becomes the scrollbar when the lines do not all fit and the text
 // area is at least ten columns wide.
@@ -56,8 +58,12 @@ func Compute(w, h int, m Model) Layout {
 		textH = h - 1
 		l.Status = Rect{0, h - 1, w, 1}
 	}
-	if m.Prompt != nil {
-		rows := min(max(len(m.Prompt.Fields), 1), textH)
+	if m.Prompt != nil || m.Dialog != nil {
+		rows := 1
+		if m.Dialog == nil {
+			rows = max(len(m.Prompt.Fields), 1)
+		}
+		rows = min(rows, textH)
 		textH -= rows
 		l.Prompt = Rect{0, textH, w, rows}
 	}
@@ -93,10 +99,11 @@ const (
 	InPrompt // Index is the prompt row, which is also the field index
 	InToggle // Index is the toggle's index in PromptView.Toggles
 	InStatus
+	InButton // Index is the button's index in DialogView.Buttons
 )
 
 // Target is what lies under a screen cell. Pos is set for InText and
-// InGutter; Index is for tabs, menus, prompt rows and toggles.
+// InGutter; Index is for tabs, menus, prompt rows, toggles and buttons.
 type Target struct {
 	Region Region
 	Pos    buffer.Pos
@@ -127,6 +134,8 @@ func Hit(l Layout, m Model, x, y int) Target {
 		return Target{Region: InTab}
 	case l.Menu.contains(x, y):
 		return Target{Region: InMenu}
+	case l.Prompt.contains(x, y) && m.Dialog != nil:
+		return dialogHit(l.Prompt, m.Dialog, x)
 	case l.Prompt.contains(x, y):
 		return promptHit(l.Prompt, m.Prompt, x, y)
 	case l.Status.contains(x, y):

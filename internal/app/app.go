@@ -4,6 +4,8 @@ package app
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -49,6 +51,7 @@ type App struct {
 	paste  pasteState
 
 	prompt *prompt     // the open prompt, nil when none
+	dialog *dialog     // the open dialog, nil when none; it hides the prompt
 	find   *finder     // Find or Replace state while that prompt is open
 	search searchState // the remembered query and options, shared by all tabs
 
@@ -57,7 +60,8 @@ type App struct {
 	save func(path, content string) (fileio.Stamp, bool, error)
 }
 
-// New returns an App drawing on s. It has no tabs until Open or NewTab.
+// New returns an App drawing on s, holding one empty, unnamed tab. There is
+// always at least one tab.
 func New(s tcell.Screen, o Options) *App {
 	if o.Keys == nil {
 		o.Keys = keymap.Defaults()
@@ -65,7 +69,7 @@ func New(s tcell.Screen, o Options) *App {
 	if o.Clipboard == nil {
 		o.Clipboard = &clipboard.Clipboard{}
 	}
-	return &App{
+	a := &App{
 		screen:      s,
 		opts:        o,
 		follow:      true,
@@ -73,6 +77,8 @@ func New(s tcell.Screen, o Options) *App {
 		now:         time.Now,
 		save:        fileio.Save,
 	}
+	a.NewTab()
+	return a
 }
 
 // SetStatus shows msg in the status bar for three seconds. When it expires
@@ -107,7 +113,10 @@ func (a *App) model() ui.Model {
 		Note:         t.StatusNote,
 		CurrentMatch: -1,
 	}
-	if a.prompt != nil {
+	switch {
+	case a.dialog != nil:
+		m.Dialog = a.dialog.view()
+	case a.prompt != nil:
 		m.Prompt = a.prompt.view()
 	}
 	if a.find != nil {
@@ -181,8 +190,12 @@ func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 // handleKey types plain runes and runs bound commands. An unbound key with
 // Shift falls back to the key without Shift: a motion then extends the
 // selection, anything else runs normally. Other unbound keys are ignored.
-// While a prompt is open every key goes to it instead.
+// While a dialog or a prompt is open every key goes to it instead.
 func (a *App) handleKey(ev *tcell.EventKey) {
+	if a.dialog != nil {
+		a.dialogKey(ev)
+		return
+	}
 	if a.prompt != nil {
 		a.promptKey(ev)
 		return
@@ -234,10 +247,18 @@ func (a *App) Exec(cmd keymap.Command) {
 		return
 	}
 	switch cmd {
+	case "file.new":
+		a.NewTab()
+	case "file.open":
+		a.openFile()
 	case "file.save":
-		a.saveActive()
+		a.saveActive(nil)
+	case "file.saveas":
+		a.saveAs(nil)
+	case "file.close":
+		a.closeActive()
 	case "file.quit":
-		a.quit = true // Task 10 adds the unsaved-changes dialog
+		a.quitFrom(0)
 	case "edit.backspace":
 		ed.Backspace()
 	case "edit.delete":
@@ -278,8 +299,7 @@ func (a *App) Exec(cmd keymap.Command) {
 		a.searchStep(1)
 	case "search.prev":
 		a.searchStep(-1)
-	case "file.new", "file.open", "file.saveas", "file.close",
-		"view.linenumbers", "view.softwrap", "view.whitespace",
+	case "view.linenumbers", "view.softwrap", "view.whitespace",
 		"help.keys", "help.about", "menu.open",
 		"tab.next", "tab.prev", "tab.1", "tab.2", "tab.3", "tab.4", "tab.5",
 		"tab.6", "tab.7", "tab.8", "tab.9":
@@ -289,23 +309,71 @@ func (a *App) Exec(cmd keymap.Command) {
 	}
 }
 
-// saveActive writes the active tab to its path.
-func (a *App) saveActive() {
+// saveActive saves the active tab to its file, then runs done when not nil.
+// An unnamed or read-only tab opens Save as instead; a tab that is not
+// UTF-8 is never saved. When the file changed on disk since it was loaded or
+// saved, the user is asked first.
+func (a *App) saveActive(done func()) {
 	t := a.Active()
-	ed := t.Ed
-	if ed.Path == "" || ed.ReadOnly {
-		a.SetStatus("No file name — use Save as (Alt+S)") // Task 10 wires the prompt
+	switch {
+	case t.NotUTF8:
+		a.SetStatus(notUTF8Status(t))
+		return
+	case t.Ed.Path == "" || t.Ed.ReadOnly:
+		a.saveAs(done)
 		return
 	}
-	name := t.Name()
-	st, inPlace, err := a.save(ed.Path, ed.Text())
+	a.checkDisk(t, func() {
+		if a.write(t, t.Ed.Path) && done != nil {
+			done()
+		}
+	}, nil)
+}
+
+// checkDisk runs write unless t's file exists and changed on disk since it
+// was loaded or saved. Then it asks whether to overwrite the file (write),
+// reload it (which also closes any prompt) or cancel (running cancel when
+// not nil). A file that no longer exists is simply written again.
+func (a *App) checkDisk(t *Tab, write, cancel func()) {
+	path := t.Ed.Path
+	if _, err := os.Stat(path); err != nil || !fileio.Changed(path, t.Stamp) {
+		write()
+		return
+	}
+	a.ask(t.Name()+" changed on disk.", []string{btnOverwrite, btnReload, btnCancel}, map[string]func(){
+		btnOverwrite: write,
+		btnReload: func() {
+			a.closePrompt()
+			a.reload(t)
+		},
+		btnCancel: cancel,
+	})
+}
+
+// write saves t's text to path and reports whether it succeeded, showing
+// the outcome in the status bar. On success path becomes t's file: its
+// stamp is updated, the buffer is unmodified and, after a Save as or for a
+// read-only tab, the read-only state is checked again.
+func (a *App) write(t *Tab, path string) bool {
+	ed := t.Ed
+	name := filepath.Base(path)
+	st, inPlace, err := a.save(path, ed.Text())
 	switch {
 	case errors.Is(err, fileio.ErrDamaged):
 		a.SetStatus("Save failed — " + name + " on disk may be incomplete, save again: " + err.Error())
-		return
+		return false
 	case err != nil:
 		a.SetStatus("Save failed: " + err.Error())
-		return
+		return false
+	}
+	if path != ed.Path || ed.ReadOnly {
+		ed.Path = path
+		ed.ReadOnly = !writable(path)
+		t.StatusNote = ""
+		if ed.ReadOnly {
+			t.StatusNote = "read-only"
+		}
+		// Task 13 re-detects the language here.
 	}
 	t.Stamp = st
 	ed.MarkSaved()
@@ -314,4 +382,5 @@ func (a *App) saveActive() {
 	} else {
 		a.SetStatus("Saved " + name)
 	}
+	return true
 }

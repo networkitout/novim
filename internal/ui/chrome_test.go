@@ -219,3 +219,86 @@ func TestDrawMatches(t *testing.T) {
 		t.Errorf("current match should not be underlined: %s", got)
 	}
 }
+
+func saveDialog(focus int) *DialogView {
+	return &DialogView{Message: "Save changes to a.txt?", Buttons: []string{"Save", "Don't save", "Cancel"}, Focus: focus}
+}
+
+func TestComputeWithDialog(t *testing.T) {
+	m := model("x")
+	m.Dialog = saveDialog(0)
+	if l := Compute(40, 10, m); l.Prompt != (Rect{0, 8, 40, 1}) || l.Text.H != 8 {
+		t.Errorf("dialog layout = %+v", l)
+	}
+	m.Prompt = findPrompt("a") // hidden behind the dialog
+	m.Prompt.Fields = append(m.Prompt.Fields, FieldView{Label: "Replace"})
+	if l := Compute(40, 10, m); l.Prompt != (Rect{0, 8, 40, 1}) {
+		t.Errorf("dialog over a prompt = %+v", l)
+	}
+}
+
+func TestDrawDialog(t *testing.T) {
+	s := newScreen(t, 70, 5)
+	m := model("x")
+	m.Dialog = saveDialog(1)
+	m.Prompt = findPrompt("hidden")
+	l := Draw(s, m)
+	row := lines(s)[l.Prompt.Y]
+	if row != " Save changes to a.txt?  [ Save ]  [ Don't save ]  [ Cancel ]" {
+		t.Errorf("row = %q", row)
+	}
+	x := strings.Index(row, "[ Don't save ]")
+	if got := reversed(s, l.Prompt.Y, x-1, x+15); got != "."+strings.Repeat("R", 14)+"." {
+		t.Errorf("focused button = %s", got)
+	}
+	if got := reversed(s, l.Prompt.Y, 0, x-2); strings.Contains(got, "R") {
+		t.Errorf("message or Save reversed: %s", got)
+	}
+	if _, _, visible := s.GetCursor(); visible {
+		t.Error("cursor shown with a dialog open")
+	}
+}
+
+func TestDrawDialogTruncatesMessageFirst(t *testing.T) {
+	s := newScreen(t, 50, 5)
+	m := model("x")
+	m.Dialog = saveDialog(0)
+	l := Draw(s, m)
+	if row := lines(s)[l.Prompt.Y]; row != " Save chang…  [ Save ]  [ Don't save ]  [ Cancel ]" {
+		t.Errorf("row = %q", row)
+	}
+	s = newScreen(t, 30, 5)
+	l = Draw(s, m)
+	if row := lines(s)[l.Prompt.Y]; !strings.HasPrefix(row, " [ Save ]  [ Don't save ]") {
+		t.Errorf("narrow row = %q", row)
+	}
+	for _, sz := range [][2]int{{1, 1}, {5, 1}, {20, 2}, {3, 3}} {
+		Draw(newScreen(t, sz[0], sz[1]), m)
+	}
+}
+
+func TestHitDialog(t *testing.T) {
+	s := newScreen(t, 70, 5)
+	m := model("x")
+	m.Dialog = saveDialog(0)
+	l := Draw(s, m)
+	row := lines(s)[l.Prompt.Y]
+	save, dont, cancel := strings.Index(row, "[ Save ]"), strings.Index(row, "[ Don't"), strings.Index(row, "[ Cancel ]")
+	cases := []struct {
+		x    int
+		want Target
+	}{
+		{save, Target{Region: InButton, Index: 0}},
+		{save + 7, Target{Region: InButton, Index: 0}},
+		{save + 8, Target{Region: None}},
+		{dont + 3, Target{Region: InButton, Index: 1}},
+		{cancel + 9, Target{Region: InButton, Index: 2}},
+		{cancel + 10, Target{Region: None}},
+		{3, Target{Region: None}},
+	}
+	for _, tc := range cases {
+		if got := Hit(l, m, tc.x, l.Prompt.Y); got != tc.want {
+			t.Errorf("Hit(%d) = %+v, want %+v", tc.x, got, tc.want)
+		}
+	}
+}

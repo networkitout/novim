@@ -37,10 +37,14 @@ func Draw(s tcell.Screen, m Model) Layout {
 		drawGutter(s, l.Gutter, m)
 		drawText(s, l.Text, m)
 		drawScrollbar(s, l, m)
-		if m.Prompt == nil {
+		switch {
+		case m.Dialog != nil:
+			drawDialog(s, l.Prompt, m.Dialog)
+		case m.Prompt != nil:
+			drawPrompt(s, l.Prompt, m.Prompt)
+		default:
 			placeCursor(s, l.Text, m)
 		}
-		drawPrompt(s, l.Prompt, m.Prompt)
 		drawStatus(s, l.Status, m)
 	}
 	s.Show()

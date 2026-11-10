@@ -45,7 +45,12 @@ const wheelButtons = tcell.WheelUp | tcell.WheelDown | tcell.WheelLeft | tcell.W
 // A press is the primary button appearing, a drag is it staying held, and
 // any other event without it ends the drag. A wheel-only event leaves the
 // drag alone: tcell reports a wheel turn during a drag without the button.
+// While a dialog is open only its buttons respond.
 func (a *App) handleMouse(ev *tcell.EventMouse) {
+	if a.dialog != nil {
+		a.dialogMouse(ev)
+		return
+	}
 	x, y := ev.Position()
 	btn := ev.Buttons()
 	l, m := a.layout()
@@ -205,10 +210,15 @@ func (p *pasteState) stale(now time.Time) bool {
 }
 
 // endPaste inserts the collected text as one undo step; an empty paste
-// changes nothing. While a prompt is open the first line goes to its field.
+// changes nothing. While a prompt is open the first line goes to its field;
+// while a dialog is open the paste is dropped, so pasted letters never press
+// a button.
 func (a *App) endPaste() {
 	text := a.paste.text.String()
 	a.paste = pasteState{}
+	if a.dialog != nil {
+		return
+	}
 	if a.prompt != nil {
 		a.promptPaste(text)
 		return

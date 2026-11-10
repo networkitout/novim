@@ -142,6 +142,8 @@ const (
 	promptFind promptKind = iota
 	promptReplace
 	promptGoto
+	promptOpen
+	promptSaveAs
 )
 
 // prompt is an open prompt: its fields and the handlers of its kind.
@@ -189,7 +191,7 @@ func (a *App) closePrompt() {
 }
 
 // promptKey handles a key while a prompt is open: field editing first, then
-// Esc and Tab, then the keys of the prompt's kind. Of the other commands
+// Esc, then the keys of the prompt's kind, then Tab. Of the other commands
 // only switching prompts, saving and quitting act; everything else is
 // ignored, so nothing typed here can change the buffer.
 func (a *App) promptKey(ev *tcell.EventKey) {
@@ -206,17 +208,17 @@ func (a *App) promptKey(ev *tcell.EventKey) {
 	case name == "Esc" || cmd == "cancel":
 		a.closePrompt()
 		return
+	case p.onKey != nil && p.onKey(name, cmd):
+		return
 	case name == "Tab":
 		p.focus = (p.focus + 1) % len(p.fields)
 		return
-	case p.onKey != nil && p.onKey(name, cmd):
-		return
 	}
 	switch cmd {
-	case "search.find", "search.replace", "search.goto":
+	case "search.find", "search.replace", "search.goto", "file.open", "file.saveas":
 		a.Exec(cmd)
 	case "file.save":
-		a.saveActive()
+		a.saveActive(nil)
 	case "file.quit":
 		a.closePrompt()
 		a.Exec(cmd)

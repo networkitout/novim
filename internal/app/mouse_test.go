@@ -524,6 +524,7 @@ func TestRunPaste(t *testing.T) {
 		tcell.NewEventKey(tcell.KeyRune, 'b', tcell.ModNone),
 		tcell.NewEventPaste(false),
 		tcell.NewEventKey(tcell.KeyCtrlQ, 0, tcell.ModCtrl),
+		tcell.NewEventKey(tcell.KeyRune, 'd', tcell.ModNone), // Don't save
 	} {
 		if err := s.PostEvent(ev); err != nil {
 			t.Fatal(err)
