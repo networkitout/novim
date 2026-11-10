@@ -1,0 +1,79 @@
+# Manual test checklist
+
+Status: not yet run on Ubuntu.
+
+Run every check on an Ubuntu 22.04 or later machine (or a container over SSH), with the
+`dist/novim-linux-amd64` or `-arm64` binary from `make build`. Tick a box only after the check
+passed; write what failed next to the box. Anything that fails becomes a follow-up task.
+
+## GNOME Terminal on Ubuntu
+
+- [ ] 1. Shift+arrows select; Ctrl+Shift+arrows select by word (note if the terminal drops them).
+- [ ] 2. Ctrl+Left/Right and Alt+Left/Right move by word.
+- [ ] 3. Ctrl+S, Ctrl+Q, Ctrl+C, Ctrl+Z do not freeze, kill or suspend the editor.
+- [ ] 4. Mouse: click, drag, double-click, triple-click, wheel, tab click, menu click, scrollbar drag.
+- [ ] 5. Copy in novim, paste into another application (OSC 52).
+- [ ] 6. Terminal paste (Ctrl+Shift+V / Cmd+V) of a 200-line indented block arrives unchanged, as one undo step.
+- [ ] 7. Resize the window continuously while editing a wrapped file.
+- [ ] 8. Alt+1...9 and Alt+PageUp/PageDown switch tabs.
+- [ ] 9. `kill <pid>`: prompt returns clean; reopening offers recovery.
+- [ ] 10. Close the terminal window mid-edit (SIGHUP): reopening offers recovery.
+- [ ] 11. Open a 4 MB source file and a 6 MB one: first highlighted, second not, both scroll smoothly.
+- [ ] 12. Emoji, CJK and tab-indented lines: cursor, selection and mouse clicks line up.
+- [ ] 13. Light and dark terminal themes: all text readable.
+- [ ] 14. Option+Left / Option+Right (macOS Terminal.app and Ghostty send these as Alt+B / Alt+F) move by word.
+- [ ] 15. Ctrl+Shift+Z redoes in a terminal with the kitty keyboard protocol; Ctrl+Y redoes everywhere.
+- [ ] 16. F1 and F10, and Alt+H and Alt+M when the terminal keeps F1/F10 for itself.
+- [ ] 17. `TERM=xterm-nosuchterm novim file` starts with the "Unknown terminal type" status message.
+- [ ] 18. `printf 'a\nb\n' | novim -` shows the piped text and asks to save on quit.
+- [ ] 19. A file containing escape sequences (`printf '\033[31mred\033[0m\n' > t; novim t`) shows `␛` glyphs and no colour change in the terminal.
+- [ ] 20. A line longer than the window wraps; the cursor is visible at the right edge; the wheel scrolls through a one-line minified file.
+- [ ] 21. Editing a file inside a Docker single-file bind mount saves ("written in place").
+
+## SSH from a Mac terminal
+
+- [ ] 1. Shift+arrows select; Ctrl+Shift+arrows select by word (note if the terminal drops them).
+- [ ] 2. Ctrl+Left/Right and Alt+Left/Right move by word.
+- [ ] 3. Ctrl+S, Ctrl+Q, Ctrl+C, Ctrl+Z do not freeze, kill or suspend the editor.
+- [ ] 4. Mouse: click, drag, double-click, triple-click, wheel, tab click, menu click, scrollbar drag.
+- [ ] 5. Copy in novim, paste into another application (OSC 52).
+- [ ] 6. Terminal paste (Ctrl+Shift+V / Cmd+V) of a 200-line indented block arrives unchanged, as one undo step.
+- [ ] 7. Resize the window continuously while editing a wrapped file.
+- [ ] 8. Alt+1...9 and Alt+PageUp/PageDown switch tabs.
+- [ ] 9. `kill <pid>`: prompt returns clean; reopening offers recovery.
+- [ ] 10. Close the terminal window mid-edit (SIGHUP): reopening offers recovery.
+- [ ] 11. Open a 4 MB source file and a 6 MB one: first highlighted, second not, both scroll smoothly.
+- [ ] 12. Emoji, CJK and tab-indented lines: cursor, selection and mouse clicks line up.
+- [ ] 13. Light and dark terminal themes: all text readable.
+- [ ] 14. Option+Left / Option+Right (macOS Terminal.app and Ghostty send these as Alt+B / Alt+F) move by word.
+- [ ] 15. Ctrl+Shift+Z redoes in a terminal with the kitty keyboard protocol; Ctrl+Y redoes everywhere.
+- [ ] 16. F1 and F10, and Alt+H and Alt+M when the terminal keeps F1/F10 for itself.
+- [ ] 17. `TERM=xterm-nosuchterm novim file` starts with the "Unknown terminal type" status message.
+- [ ] 18. `printf 'a\nb\n' | novim -` shows the piped text and asks to save on quit.
+- [ ] 19. A file containing escape sequences (`printf '\033[31mred\033[0m\n' > t; novim t`) shows `␛` glyphs and no colour change in the terminal.
+- [ ] 20. A line longer than the window wraps; the cursor is visible at the right edge; the wheel scrolls through a one-line minified file.
+- [ ] 21. Editing a file inside a Docker single-file bind mount saves ("written in place").
+
+## Inside tmux
+
+- [ ] 1. Shift+arrows select; Ctrl+Shift+arrows select by word (note if the terminal drops them).
+- [ ] 2. Ctrl+Left/Right and Alt+Left/Right move by word.
+- [ ] 3. Ctrl+S, Ctrl+Q, Ctrl+C, Ctrl+Z do not freeze, kill or suspend the editor.
+- [ ] 4. Mouse: click, drag, double-click, triple-click, wheel, tab click, menu click, scrollbar drag.
+- [ ] 5. Copy in novim, paste into another application (OSC 52).
+- [ ] 6. Terminal paste (Ctrl+Shift+V / Cmd+V) of a 200-line indented block arrives unchanged, as one undo step.
+- [ ] 7. Resize the window continuously while editing a wrapped file.
+- [ ] 8. Alt+1...9 and Alt+PageUp/PageDown switch tabs.
+- [ ] 9. `kill <pid>`: prompt returns clean; reopening offers recovery.
+- [ ] 10. Close the terminal window mid-edit (SIGHUP): reopening offers recovery.
+- [ ] 11. Open a 4 MB source file and a 6 MB one: first highlighted, second not, both scroll smoothly.
+- [ ] 12. Emoji, CJK and tab-indented lines: cursor, selection and mouse clicks line up.
+- [ ] 13. Light and dark terminal themes: all text readable.
+- [ ] 14. Option+Left / Option+Right (macOS Terminal.app and Ghostty send these as Alt+B / Alt+F) move by word.
+- [ ] 15. Ctrl+Shift+Z redoes in a terminal with the kitty keyboard protocol; Ctrl+Y redoes everywhere.
+- [ ] 16. F1 and F10, and Alt+H and Alt+M when the terminal keeps F1/F10 for itself.
+- [ ] 17. `TERM=xterm-nosuchterm novim file` starts with the "Unknown terminal type" status message.
+- [ ] 18. `printf 'a\nb\n' | novim -` shows the piped text and asks to save on quit.
+- [ ] 19. A file containing escape sequences (`printf '\033[31mred\033[0m\n' > t; novim t`) shows `␛` glyphs and no colour change in the terminal.
+- [ ] 20. A line longer than the window wraps; the cursor is visible at the right edge; the wheel scrolls through a one-line minified file.
+- [ ] 21. Editing a file inside a Docker single-file bind mount saves ("written in place").

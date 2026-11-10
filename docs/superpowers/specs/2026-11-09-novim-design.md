@@ -30,12 +30,11 @@ sidebar, saving through sudo, multiple cursors, editing non-UTF-8 files.
 
 ## 2. Technology
 
-- Language: Go 1.22 or later (build-time only).
+- Language: Go 1.25 or later (build-time only).
 - Terminal library: `github.com/gdamore/tcell/v2` — key decoding, mouse,
   bracketed paste, simulation screen for tests.
 - Syntax highlighting: `github.com/alecthomas/chroma/v2`.
-- Display width: `github.com/mattn/go-runewidth` (with grapheme clustering via
-  `github.com/rivo/uniseg`).
+- Display width and grapheme clustering: `github.com/rivo/uniseg`.
 - Config parsing: `github.com/BurntSushi/toml`.
 - Targets: static `linux/amd64` and `linux/arm64` binaries (`CGO_ENABLED=0`).
   It should also build and run on macOS for development, but macOS is not a
@@ -353,3 +352,24 @@ Each stage leaves a usable program.
 7. Syntax highlighting, soft wrap, view options, config file.
 8. File-safety hardening: external change, recovery files, signals.
 9. Build targets and manual test pass.
+
+## 13. Changes made during implementation
+
+- Go 1.25 is required, and the dependencies are tcell v2.13.10, chroma v2.27.0,
+  uniseg v0.4.7 and BurntSushi/toml v1.6.0; go-runewidth was dropped.
+- Extra default keys: Alt+B and Alt+F (word movement), Ctrl+E (end of line),
+  Ctrl+Shift+Z (redo), Alt+H (help) and Alt+M (menu).
+- Control characters are shown as glyphs.
+- The line-number gutter is as wide as the digits of the highest line number plus 4 columns.
+- Save falls back to writing in place for hard-linked files and when the rename
+  fails, and reports when the file on disk may be incomplete.
+- A file that is not UTF-8 opens read-only and cannot be saved.
+- Save as refuses a path that is open in another tab.
+- A missing file is recreated on save without a prompt.
+- Highlighting runs in the background (synchronously up to 16 KB).
+- `-` with no pipe opens an empty tab.
+- An unknown TERM falls back to xterm-256color.
+- The recovery dialog has no Cancel: Esc does nothing, so the recovery file is
+  kept until Recover or Discard is chosen.
+- SIGINT is handled like SIGTERM.
+- A config file with errors is never rewritten.
