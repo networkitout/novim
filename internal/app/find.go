@@ -122,16 +122,22 @@ func (a *App) openSearch(replace bool) {
 	p.toggles = func() []ui.ToggleView {
 		return []ui.ToggleView{{Label: "Aa", On: a.search.opts.CaseSensitive}, {Label: "Word", On: a.search.opts.WholeWord}}
 	}
+	// The replaced ranges excluded from matching belong to the query,
+	// options and replacement that produced them: any change forgets them.
 	p.onChange = func(i int) {
+		f.done = nil
 		if i == 0 {
 			a.search.query = p.fields[0].text
 			a.refreshMatches(true)
 		} else {
 			a.search.replacement = p.fields[1].text
+			f.matches = a.findMatches()
+			a.updateFindInfo()
 		}
 	}
 	p.onKey = a.findKey
 	p.onToggle = func(i int) {
+		f.done = nil
 		if i == 0 {
 			a.search.opts.CaseSensitive = !a.search.opts.CaseSensitive
 		} else {

@@ -108,7 +108,7 @@ func wordStartsAt(line string, c int) bool {
 		return false
 	}
 	r, _ := utf8.DecodeRuneInString(line[c:])
-	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+	return buffer.IsWordRune(r)
 }
 
 func isASCII(s string) bool {

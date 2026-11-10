@@ -2,7 +2,6 @@ package app
 
 import (
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2"
@@ -53,7 +52,7 @@ func (f *field) insert(s string) {
 // letter, digit or underscore), as the editor's word motions define it.
 func isWordAt(s string, col int) bool {
 	r, _ := utf8.DecodeRuneInString(s[col:])
-	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+	return buffer.IsWordRune(r)
 }
 
 // wordLeft is the start of the word before the cursor, skipping non-word

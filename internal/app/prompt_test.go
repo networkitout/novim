@@ -706,3 +706,36 @@ func TestPromptTinyScreens(t *testing.T) {
 		press(a, "Ctrl+F", "Esc")
 	}
 }
+
+func TestReplaceSearchChangeForgetsReplaced(t *testing.T) {
+	a, s := textApp(t, 40, 6, "foo foo")
+	press(a, "Ctrl+R")
+	typeText(a, "foo")
+	press(a, "Tab")
+	typeText(a, "bar")
+	press(a, "Enter", "Tab", "Ctrl+A")
+	typeText(a, "bar") // the inserted text is searchable under a new query
+	wantPromptInfo(t, a, s, "1 of 1")
+	wantSel(t, a.Active().Ed, p(0, 0), p(0, 3))
+}
+
+func TestReplaceToggleForgetsReplaced(t *testing.T) {
+	a, s := textApp(t, 40, 6, "a a")
+	press(a, "Ctrl+R")
+	typeText(a, "a")
+	press(a, "Tab")
+	typeText(a, "aa")
+	press(a, "Enter", "Alt+C")
+	wantPromptInfo(t, a, s, "of 3")
+}
+
+func TestReplacementChangeForgetsReplaced(t *testing.T) {
+	a, s := textApp(t, 40, 6, "a a")
+	press(a, "Ctrl+R")
+	typeText(a, "a")
+	press(a, "Tab")
+	typeText(a, "aa")
+	press(a, "Enter")
+	typeText(a, "x")
+	wantPromptInfo(t, a, s, "of 3")
+}

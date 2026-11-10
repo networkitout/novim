@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"unicode"
 	"unicode/utf8"
 
 	"novim/internal/buffer"
@@ -189,7 +188,7 @@ func (e *Editor) right(p buffer.Pos) buffer.Pos {
 // a letter, digit or underscore.
 func isWordAt(line string, col int) bool {
 	r, _ := utf8.DecodeRuneInString(line[col:])
-	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+	return buffer.IsWordRune(r)
 }
 
 // wordRight skips non-word characters (line breaks included), then a word.
