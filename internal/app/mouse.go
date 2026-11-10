@@ -38,23 +38,30 @@ type mouseState struct {
 	lastX, lastY int
 }
 
+// wheelButtons are the wheel bits of a tcell.ButtonMask.
+const wheelButtons = tcell.WheelUp | tcell.WheelDown | tcell.WheelLeft | tcell.WheelRight
+
 // handleMouse handles wheel scrolling and primary-button presses and drags.
 // A press is the primary button appearing, a drag is it staying held, and
-// any event without it ends the drag.
+// any other event without it ends the drag. A wheel-only event leaves the
+// drag alone: tcell reports a wheel turn during a drag without the button.
 func (a *App) handleMouse(ev *tcell.EventMouse) {
 	x, y := ev.Position()
 	btn := ev.Buttons()
 	l, m := a.layout()
-	if btn&(tcell.WheelUp|tcell.WheelDown) != 0 {
+	if btn&wheelButtons != 0 && btn&^wheelButtons == 0 {
 		switch ui.Hit(l, m, x, y).Region {
 		case ui.InText, ui.InGutter, ui.InScroll:
-			if btn&tcell.WheelUp != 0 {
+			switch {
+			case btn&tcell.WheelUp != 0:
 				m.Ed.ScrollBy(-wheelStep)
-			} else {
+				a.follow = false
+			case btn&tcell.WheelDown != 0:
 				m.Ed.ScrollBy(wheelStep)
+				a.follow = false
 			}
-			a.follow = false
 		}
+		return
 	}
 	primary := btn&tcell.ButtonPrimary != 0
 	wasDown := a.mouse.down
@@ -113,8 +120,11 @@ func (a *App) countClick(x, y int) int {
 	return ms.clicks
 }
 
-// mouseDrag continues the drag the press started. Dragging text above or
-// below the text area scrolls one line per event in that direction.
+// mouseDrag continues the drag the press started. Dragging text on or above
+// the text area's first row scrolls up one line per event while there is
+// text above; on or below its last row it scrolls down while there is text
+// below. (tcell clamps coordinates to the screen, so with the text area at
+// the top the first row is as far up as the pointer can report.)
 func (a *App) mouseDrag(l ui.Layout, m ui.Model, x, y int) {
 	switch a.mouse.drag {
 	case dragScroll:
@@ -124,11 +134,12 @@ func (a *App) mouseDrag(l ui.Layout, m ui.Model, x, y int) {
 		if r.W == 0 || r.H == 0 {
 			return
 		}
+		ed := m.Ed
 		switch {
-		case y < r.Y:
-			m.Ed.ScrollBy(-1)
-		case y >= r.Y+r.H:
-			m.Ed.ScrollBy(1)
+		case y <= r.Y && (ed.TopLine > 0 || ed.TopSub > 0):
+			ed.ScrollBy(-1)
+		case y >= r.Y+r.H-1 && ed.TopLine+r.H < ed.Buf.LineCount():
+			ed.ScrollBy(1)
 		}
 		cx := min(max(x, r.X), r.X+r.W-1)
 		cy := min(max(y, r.Y), r.Y+r.H-1)
@@ -163,8 +174,9 @@ func (a *App) handlePaste(ev *tcell.EventPaste) {
 	}
 }
 
-// addKey appends a key event's text: runes as they are, Enter and LF as one
-// line break (CR LF counts once), Tab as a tab. Every other key is dropped.
+// addKey appends a key event's text: runes as they are, Enter (CR) and LF as
+// one line break (CR LF counts once), Tab as a tab. Every other key is
+// dropped. tcell posts a pasted LF byte as KeyCtrlJ with ModCtrl.
 func (p *pasteState) addKey(ev *tcell.EventKey, now time.Time) {
 	p.last = now
 	cr := false
@@ -174,7 +186,7 @@ func (p *pasteState) addKey(ev *tcell.EventKey, now time.Time) {
 	case tcell.KeyEnter:
 		p.text.WriteByte('\n')
 		cr = true
-	case tcell.KeyLF:
+	case tcell.KeyLF, tcell.KeyCtrlJ:
 		if !p.afterCR {
 			p.text.WriteByte('\n')
 		}
@@ -190,10 +202,13 @@ func (p *pasteState) stale(now time.Time) bool {
 	return p.active && now.Sub(p.last) > pasteTimeout
 }
 
-// endPaste inserts the collected text as one undo step.
+// endPaste inserts the collected text as one undo step; an empty paste
+// changes nothing.
 func (a *App) endPaste() {
 	text := a.paste.text.String()
 	a.paste = pasteState{}
-	a.Active().Ed.Paste(text)
-	a.follow = true
+	if text != "" {
+		a.Active().Ed.Paste(text)
+		a.follow = true
+	}
 }

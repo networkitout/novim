@@ -17,8 +17,8 @@ import (
 const osc52Limit = 100000
 
 // toolTimeout bounds how long an external clipboard tool may run, and
-// toolWaitDelay how long output pipes are waited on after it exits (wl-copy
-// and xclip leave a background process that may hold them open).
+// toolWaitDelay how long its pipes are waited on after it exits (wl-copy and
+// xclip leave a background process that may hold them open).
 const (
 	toolTimeout   = 2 * time.Second
 	toolWaitDelay = 200 * time.Millisecond
@@ -92,14 +92,20 @@ func (c *Clipboard) available(env, tool string) bool {
 	return err == nil
 }
 
-// run executes name with stdin and returns its standard output. Standard
-// error is discarded so nothing reaches the terminal.
+// run executes name and returns its standard output. With stdin (a copy
+// tool) the output is discarded rather than captured, so the call returns
+// when the tool exits even if it leaves a background process behind;
+// without stdin (a paste tool) the output is captured. Standard error is
+// always discarded so nothing reaches the terminal.
 func run(name string, args []string, stdin string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), toolTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Stdin = strings.NewReader(stdin)
 	cmd.WaitDelay = toolWaitDelay
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+		return "", cmd.Run()
+	}
 	out, err := cmd.Output()
 	return string(out), err
 }

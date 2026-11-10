@@ -3,9 +3,12 @@ package clipboard
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type call struct {
@@ -163,10 +166,33 @@ func TestNewDefaults(t *testing.T) {
 	}
 }
 
-func TestDefaultRunPassesStdin(t *testing.T) {
-	out, err := New(nil).Run("cat", nil, "a\nb")
-	if err != nil || out != "a\nb" {
-		t.Errorf("Run(cat) = %q, %v", out, err)
+func TestDefaultRunCapturesPasteOutput(t *testing.T) {
+	out, err := New(nil).Run("sh", []string{"-c", "echo hi"}, "")
+	if err != nil || out != "hi\n" {
+		t.Errorf("Run = %q, %v", out, err)
+	}
+}
+
+func TestDefaultRunPassesCopyStdin(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "got")
+	if _, err := New(nil).Run("sh", []string{"-c", "cat > " + p}, "a\nb"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(p); err != nil || string(b) != "a\nb" {
+		t.Errorf("stdin = %q, %v", b, err)
+	}
+}
+
+// A copy tool that leaves a background child (as xclip and wl-copy do) must
+// not make Copy wait for the child.
+func TestDefaultRunCopyDoesNotWaitForChild(t *testing.T) {
+	start := time.Now()
+	_, err := New(nil).Run("sh", []string{"-c", "sleep 2 &"}, "x")
+	if d := time.Since(start); d > 150*time.Millisecond {
+		t.Errorf("Run took %v", d)
+	}
+	if err != nil {
+		t.Errorf("Run error: %v", err)
 	}
 }
 

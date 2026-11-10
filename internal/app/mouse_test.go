@@ -200,7 +200,11 @@ func TestScrollbarClickAndDrag(t *testing.T) {
 	if ed.TopLine != 30 {
 		t.Errorf("drag: TopLine = %d", ed.TopLine)
 	}
-	mouse(a, x, -3, tcell.ButtonPrimary, tcell.ModNone)
+	mouse(a, x, 10, tcell.ButtonPrimary, tcell.ModNone) // the status row, below the scrollbar
+	if ed.TopLine != 90 {
+		t.Errorf("drag below: TopLine = %d", ed.TopLine)
+	}
+	mouse(a, x, 0, tcell.ButtonPrimary, tcell.ModNone)
 	mouse(a, x, 0, tcell.ButtonNone, tcell.ModNone)
 	if ed.TopLine != 0 || ed.HasSel {
 		t.Errorf("drag to top: TopLine = %d, sel = %v", ed.TopLine, ed.HasSel)
@@ -226,6 +230,77 @@ func TestDragPastEdgeScrolls(t *testing.T) {
 	mouse(a, g+2, 5, tcell.ButtonNone, tcell.ModNone)
 	if ed.TopLine != 2 {
 		t.Errorf("release scrolled: TopLine = %d", ed.TopLine)
+	}
+}
+
+func TestDragSurvivesWheel(t *testing.T) {
+	a, _ := textApp(t, 40, 6, numbered(30))
+	ed := a.Active().Ed
+	g := gutterW(a)
+	mouse(a, g, 1, tcell.ButtonPrimary, tcell.ModNone)
+	mouse(a, g+2, 1, tcell.ButtonPrimary, tcell.ModNone)
+	// tcell posts a wheel turn during a drag without the button bit, and
+	// the following motion events with it again.
+	mouse(a, g+2, 1, tcell.WheelDown, tcell.ModNone)
+	if ed.TopLine != 3 {
+		t.Errorf("wheel during drag: TopLine = %d", ed.TopLine)
+	}
+	mouse(a, g+4, 2, tcell.ButtonPrimary, tcell.ModNone)
+	from, to, ok := ed.Selection()
+	if !ok || from != (buffer.Pos{Line: 1}) || to != (buffer.Pos{Line: 5, Col: 4}) {
+		t.Errorf("selection = %v..%v (%v)", from, to, ok)
+	}
+	mouse(a, g+4, 2, tcell.ButtonNone, tcell.ModNone)
+	mouse(a, g+1, 2, tcell.WheelUp, tcell.ModNone) // a wheel turn after release
+	if _, _, ok := ed.Selection(); !ok || ed.TopLine != 0 {
+		t.Errorf("after release: sel %v, TopLine %d", ok, ed.TopLine)
+	}
+}
+
+func TestDragOnEdgeRowsScrolls(t *testing.T) {
+	a, _ := textApp(t, 40, 6, numbered(30)) // 31 lines, 5 text rows (0-4)
+	ed := a.Active().Ed
+	g := gutterW(a)
+	mouse(a, g+1, 2, tcell.WheelDown, tcell.ModNone)
+	mouse(a, g+1, 2, tcell.WheelDown, tcell.ModNone) // TopLine 6
+	mouse(a, g+1, 2, tcell.ButtonPrimary, tcell.ModNone)
+	if ed.Cursor != (buffer.Pos{Line: 8, Col: 1}) {
+		t.Fatalf("press: cursor = %v", ed.Cursor)
+	}
+	mouse(a, g+1, 0, tcell.ButtonPrimary, tcell.ModNone)
+	if ed.TopLine != 5 || ed.Cursor != (buffer.Pos{Line: 5, Col: 1}) {
+		t.Errorf("first row: TopLine = %d, cursor = %v", ed.TopLine, ed.Cursor)
+	}
+	mouse(a, g+1, 0, tcell.ButtonPrimary, tcell.ModNone)
+	if ed.TopLine != 4 || ed.Cursor != (buffer.Pos{Line: 4, Col: 1}) {
+		t.Errorf("first row again: TopLine = %d, cursor = %v", ed.TopLine, ed.Cursor)
+	}
+	mouse(a, g+1, 4, tcell.ButtonPrimary, tcell.ModNone)
+	if ed.TopLine != 5 || ed.Cursor != (buffer.Pos{Line: 9, Col: 1}) {
+		t.Errorf("last row: TopLine = %d, cursor = %v", ed.TopLine, ed.Cursor)
+	}
+	if from, _, ok := ed.Selection(); !ok || from != (buffer.Pos{Line: 8, Col: 1}) {
+		t.Errorf("anchor = %v (%v)", from, ok)
+	}
+	mouse(a, g+1, 4, tcell.ButtonNone, tcell.ModNone)
+	// At the top of the buffer the first row does not scroll.
+	mouse(a, g+1, 2, tcell.WheelUp, tcell.ModNone)
+	mouse(a, g+1, 2, tcell.WheelUp, tcell.ModNone)
+	mouse(a, g+1, 2, tcell.ButtonPrimary, tcell.ModNone)
+	mouse(a, g+1, 0, tcell.ButtonPrimary, tcell.ModNone)
+	if ed.TopLine != 0 || ed.Cursor != (buffer.Pos{Line: 0, Col: 1}) {
+		t.Errorf("top of buffer: TopLine = %d, cursor = %v", ed.TopLine, ed.Cursor)
+	}
+}
+
+func TestDragOnLastRowAtEndDoesNotScroll(t *testing.T) {
+	a, _ := textApp(t, 40, 6, "a\nb\nc")
+	ed := a.Active().Ed
+	g := gutterW(a)
+	mouse(a, g, 0, tcell.ButtonPrimary, tcell.ModNone)
+	mouse(a, g, 4, tcell.ButtonPrimary, tcell.ModNone)
+	if ed.TopLine != 0 || ed.Cursor != ed.Buf.End() {
+		t.Errorf("TopLine = %d, cursor = %v", ed.TopLine, ed.Cursor)
 	}
 }
 
@@ -328,7 +403,7 @@ func TestBracketedPasteKeysAreData(t *testing.T) {
 		press(a, k)
 	}
 	a.HandleEvent(tcell.NewEventKey(tcell.KeyTab, 0, tcell.ModNone))
-	a.HandleEvent(tcell.NewEventKey(tcell.KeyLF, 0, tcell.ModCtrl)) // a raw "\n"
+	a.HandleEvent(tcell.NewEventKey(tcell.KeyCtrlJ, 'j', tcell.ModCtrl)) // a raw "\n", as tcell posts it
 	typeText(a, "b")
 	if quit := a.HandleEvent(tcell.NewEventPaste(false)); quit {
 		t.Error("Ctrl+Q inside a paste quit the editor")
@@ -346,13 +421,54 @@ func TestBracketedPasteCRLF(t *testing.T) {
 	a.NewTab()
 	typeText(a, "  ")
 	a.HandleEvent(tcell.NewEventPaste(true))
-	for _, k := range []tcell.Key{tcell.KeyEnter, tcell.KeyLF} {
-		a.HandleEvent(tcell.NewEventKey(k, 0, tcell.ModNone))
-	}
+	a.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
+	a.HandleEvent(tcell.NewEventKey(tcell.KeyCtrlJ, 'j', tcell.ModCtrl))
 	typeText(a, "z")
 	a.HandleEvent(tcell.NewEventPaste(false))
 	if got := a.Active().Ed.Buf.String(); got != "  \nz" {
 		t.Errorf("CR LF pasted as %q", got)
+	}
+}
+
+// TestBracketedPasteLF feeds the events tcell v2.13.10 posts for the pasted
+// bytes "A\nB": a bare LF (0x0a) arrives as KeyCtrlJ, rune 'j', ModCtrl.
+func TestBracketedPasteLF(t *testing.T) {
+	a, _ := newTestApp(t, 40, 6)
+	a.NewTab()
+	for _, ev := range []tcell.Event{
+		tcell.NewEventPaste(true),
+		tcell.NewEventKey(tcell.KeyRune, 'A', tcell.ModNone),
+		tcell.NewEventKey(tcell.KeyCtrlJ, 'j', tcell.ModCtrl),
+		tcell.NewEventKey(tcell.KeyRune, 'B', tcell.ModNone),
+		tcell.NewEventKey(tcell.KeyCtrlJ, 'j', tcell.ModCtrl),
+		tcell.NewEventKey(tcell.KeyCtrlJ, 'j', tcell.ModCtrl),
+		tcell.NewEventPaste(false),
+	} {
+		a.HandleEvent(ev)
+	}
+	if got := a.Active().Ed.Buf.String(); got != "A\nB\n\n" {
+		t.Errorf("buffer = %q", got)
+	}
+}
+
+func TestEmptyPasteDoesNothing(t *testing.T) {
+	a, _ := newTestApp(t, 40, 6)
+	a.NewTab()
+	ed := a.Active().Ed
+	typeText(a, "hello")
+	press(a, "Ctrl+A", "Ctrl+V") // the clipboard is empty
+	if got := ed.Buf.String(); got != "hello" || ed.SelectedText() != "hello" {
+		t.Errorf("Ctrl+V: buffer %q, selection %q", got, ed.SelectedText())
+	}
+	a.HandleEvent(tcell.NewEventPaste(true))
+	press(a, "Ctrl+Q") // dropped: the paste collects nothing
+	a.HandleEvent(tcell.NewEventPaste(false))
+	if got := ed.Buf.String(); got != "hello" || ed.SelectedText() != "hello" {
+		t.Errorf("bracketed: buffer %q, selection %q", got, ed.SelectedText())
+	}
+	press(a, "Ctrl+Z") // the only undo step is the typing
+	if got := ed.Buf.String(); got != "" {
+		t.Errorf("after one undo = %q", got)
 	}
 }
 

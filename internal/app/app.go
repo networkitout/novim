@@ -245,7 +245,9 @@ func (a *App) Exec(cmd keymap.Command) {
 	case "edit.copy":
 		a.opts.Clipboard.Copy(ed.Copy())
 	case "edit.paste":
-		ed.Paste(a.opts.Clipboard.Paste())
+		if text := a.opts.Clipboard.Paste(); text != "" { // an empty clipboard keeps the selection
+			ed.Paste(text)
+		}
 	case "edit.selectall":
 		ed.SelectAll()
 	case "file.new", "file.open", "file.saveas", "file.close",
