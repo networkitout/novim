@@ -53,8 +53,9 @@ func TestTypeAndSave(t *testing.T) {
 	if !strings.Contains(statusRow(s), "Saved a.txt") {
 		t.Errorf("status = %q", statusRow(s))
 	}
-	if got := screenLines(s)[0]; got != " 1 │ hello!" {
-		t.Errorf("row 0 = %q", got)
+	l, _ := a.layout()
+	if got := screenLines(s)[l.Text.Y]; got != " 1 │ hello!" {
+		t.Errorf("first text row = %q", got)
 	}
 }
 
@@ -200,8 +201,9 @@ func TestRunReturnsOnQuit(t *testing.T) {
 	if got := a.Active().Ed.Buf.String(); got != "x" {
 		t.Errorf("buffer = %q", got)
 	}
-	if got := screenLines(s)[0]; got != " 1 │ x" {
-		t.Errorf("row 0 = %q", got)
+	l, _ := a.layout()
+	if got := screenLines(s)[l.Text.Y]; got != " 1 │ x" {
+		t.Errorf("first text row = %q", got)
 	}
 }
 
@@ -230,18 +232,20 @@ func TestScrollFollowsCursor(t *testing.T) {
 		sb.WriteString(strings.Repeat("x", i) + "\n")
 	}
 	p := writeFile(t, "a.txt", sb.String())
-	a, s := newTestApp(t, 12, 4) // 3 text rows, gutter 6, 6 text columns
+	a, s := newTestApp(t, 12, 5) // the menu bar, 3 text rows, gutter 6, 6 text columns
 	mustOpen(t, a, p)
+	l, _ := a.layout()
+	last := l.Text.Y + 2                             // the last text row
 	press(a, "Down", "Down", "Down", "Down", "Down") // line 6
 	rows := screenLines(s)
-	if rows[2] != "  6 │ xxxxxx" {
+	if rows[last] != "  6 │ xxxxxx" {
 		t.Errorf("rows = %q", rows)
 	}
 	press(a, "Down", "Down", "Down", "Down", "End") // line 10: LeftCol becomes 5
-	if got := screenLines(s)[2]; got != " 10 │ xxxxx" {
-		t.Errorf("row 2 = %q", got)
+	if got := screenLines(s)[last]; got != " 10 │ xxxxx" {
+		t.Errorf("last text row = %q", got)
 	}
-	if x, y, vis := s.GetCursor(); !vis || x != 11 || y != 2 {
+	if x, y, vis := s.GetCursor(); !vis || x != 11 || y != last {
 		t.Errorf("cursor = (%d,%d,%v)", x, y, vis)
 	}
 }
@@ -496,14 +500,9 @@ func TestExecCoversEveryCommand(t *testing.T) {
 		a, _ := newTestApp(t, 40, 6)
 		a.NewTab()
 		a.Exec(e.Cmd)
-		if strings.HasPrefix(a.status, "Unknown command") {
+		if strings.HasPrefix(a.status, "Unknown command") || a.status == "Not available yet" {
 			t.Errorf("%s: %s", e.Cmd, a.status)
 		}
-	}
-	a, s := newTestApp(t, 40, 6)
-	press(a, "F1")
-	if !strings.HasPrefix(statusRow(s), "Not available yet") {
-		t.Errorf("status = %q", statusRow(s))
 	}
 }
 

@@ -115,9 +115,9 @@ func Defaults() *Map {
 		def("view.linenumbers", "Line numbers", "View"),
 		def("view.softwrap", "Soft wrap", "View"),
 		def("view.whitespace", "Show whitespace", "View"),
-		def("help.keys", "Keyboard shortcuts", "Help", "F1"),
+		def("help.keys", "Keyboard shortcuts", "Help", "F1", "Alt+H"),
 		def("help.about", "About novim", "Help"),
-		def("menu.open", "Open menu", "", "F10"),
+		def("menu.open", "Open menu", "", "F10", "Alt+M"),
 		def("tab.next", "Next tab", "", "Alt+PageDown"),
 		def("tab.prev", "Previous tab", "", "Alt+PageUp"),
 	}

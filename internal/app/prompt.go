@@ -192,8 +192,9 @@ func (a *App) closePrompt() {
 
 // promptKey handles a key while a prompt is open: field editing first, then
 // Esc, then the keys of the prompt's kind, then Tab. Of the other commands
-// only switching prompts, saving and quitting act; everything else is
-// ignored, so nothing typed here can change the buffer.
+// only switching prompts, saving, quitting and opening the menu (which
+// closes the prompt) act; everything else is ignored, so nothing typed here
+// can change the buffer.
 func (a *App) promptKey(ev *tcell.EventKey) {
 	p := a.prompt
 	name := ui.KeyName(ev)
@@ -215,7 +216,7 @@ func (a *App) promptKey(ev *tcell.EventKey) {
 		return
 	}
 	switch cmd {
-	case "search.find", "search.replace", "search.goto", "file.open", "file.saveas":
+	case "search.find", "search.replace", "search.goto", "file.open", "file.saveas", "menu.open":
 		a.Exec(cmd)
 	case "file.save":
 		a.saveActive(nil)

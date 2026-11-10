@@ -25,6 +25,7 @@ type Options struct {
 	Config               config.Config
 	Keys                 *keymap.Map          // nil means keymap.Defaults()
 	Clipboard            *clipboard.Clipboard // nil means an internal-only clipboard
+	Version              string               // shown by About
 }
 
 // App is the running editor.
@@ -47,10 +48,12 @@ type App struct {
 	mouse  mouseState
 	paste  pasteState
 
-	prompt *prompt     // the open prompt, nil when none
-	dialog *dialog     // the open dialog, nil when none; it hides the prompt
-	find   *finder     // Find or Replace state while that prompt is open
-	search searchState // the remembered query and options, shared by all tabs
+	prompt *prompt      // the open prompt, nil when none
+	dialog *dialog      // the open dialog, nil when none; it hides the prompt
+	find   *finder      // Find or Replace state while that prompt is open
+	search searchState  // the remembered query and options, shared by all tabs
+	menu   menuState    // the open menu, if any
+	help   *ui.HelpView // the help screen, nil when closed; it hides everything
 
 	// Seams for tests.
 	now  func() time.Time
@@ -70,6 +73,7 @@ func New(s tcell.Screen, o Options) *App {
 		screen:      s,
 		opts:        o,
 		follow:      true,
+		menu:        menuState{open: -1},
 		statusDelay: statusDuration,
 		now:         time.Now,
 		save:        fileio.Save,
@@ -111,6 +115,8 @@ func (a *App) model() ui.Model {
 		CurrentMatch: -1,
 		Tabs:         a.tabViews(),
 		ActiveTab:    a.active,
+		Menu:         a.menuView(),
+		Help:         a.help,
 	}
 	switch {
 	case a.dialog != nil:
@@ -180,6 +186,7 @@ func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 	case *tcell.EventMouse:
 		a.handleMouse(ev)
 	case *tcell.EventResize:
+		a.closeMenu() // the bar may have collapsed or expanded
 		a.screen.Sync()
 		a.Draw()
 	}
@@ -189,10 +196,19 @@ func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 // handleKey types plain runes and runs bound commands. An unbound key with
 // Shift falls back to the key without Shift: a motion then extends the
 // selection, anything else runs normally. Other unbound keys are ignored.
-// While a dialog or a prompt is open every key goes to it instead.
+// While a dialog, the help, a menu or a prompt is open every key goes to it
+// instead.
 func (a *App) handleKey(ev *tcell.EventKey) {
 	if a.dialog != nil {
 		a.dialogKey(ev)
+		return
+	}
+	if a.help != nil {
+		a.helpKey(ev)
+		return
+	}
+	if a.menu.open >= 0 {
+		a.menuKey(ev)
 		return
 	}
 	if a.prompt != nil {
@@ -301,9 +317,18 @@ func (a *App) Exec(cmd keymap.Command) {
 	case "tab.next", "tab.prev", "tab.1", "tab.2", "tab.3", "tab.4", "tab.5",
 		"tab.6", "tab.7", "tab.8", "tab.9":
 		a.switchTab(cmd)
-	case "view.linenumbers", "view.softwrap", "view.whitespace",
-		"help.keys", "help.about", "menu.open":
-		a.SetStatus("Not available yet")
+	case "view.linenumbers", "view.softwrap", "view.whitespace":
+		a.toggleView(cmd)
+	case "help.keys":
+		a.openHelp()
+	case "help.about":
+		a.SetStatus("novim " + a.opts.Version + " — a modeless terminal text editor")
+	case "menu.open":
+		if a.menu.open >= 0 {
+			a.closeMenu()
+		} else {
+			a.openMenu(0)
+		}
 	default:
 		a.SetStatus("Unknown command: " + string(cmd))
 	}

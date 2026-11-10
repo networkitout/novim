@@ -142,6 +142,7 @@ func session(s tcell.Screen, targets []target, input []byte, note string) error 
 		Config:     cfg,
 		Keys:       keys,
 		Clipboard:  clipboard.New(tty),
+		Version:    version,
 	})
 
 	if msg := openTargets(a, targets, input); msg != "" {

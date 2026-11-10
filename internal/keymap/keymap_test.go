@@ -27,6 +27,23 @@ func TestDefaultLookups(t *testing.T) {
 	}
 }
 
+// Terminals often keep F1 and F10 for themselves, so help and the menu have
+// a second key each; F1 and F10 stay first.
+func TestHelpAndMenuAltKeys(t *testing.T) {
+	m := Defaults()
+	for k, want := range map[string]Command{"Alt+H": "help.keys", "Alt+M": "menu.open"} {
+		if got, ok := m.Lookup(k); !ok || got != want {
+			t.Errorf("Lookup(%q) = %q,%v; want %q", k, got, ok, want)
+		}
+	}
+	if k := m.Keys("help.keys"); !reflect.DeepEqual(k, []string{"F1", "Alt+H"}) {
+		t.Errorf("help.keys keys = %v", k)
+	}
+	if k := m.Keys("menu.open"); !reflect.DeepEqual(k, []string{"F10", "Alt+M"}) {
+		t.Errorf("menu.open keys = %v", k)
+	}
+}
+
 func TestNoDuplicateKeys(t *testing.T) {
 	seen := map[string]Command{}
 	for _, e := range Defaults().Entries() {

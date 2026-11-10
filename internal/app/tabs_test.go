@@ -12,14 +12,21 @@ import (
 	"novim/internal/buffer"
 )
 
-// tabRow returns the top screen row untrimmed: the tab bar when it is shown.
-// Every glyph in these tests is one cell wide, so rune i is cell i.
-func tabRow(s tcell.SimulationScreen) []rune {
+// tabY is the screen row of the tab bar (below the menu bar when shown).
+func tabY(a *App) int {
+	l, _ := a.layout()
+	return l.Tabs.Y
+}
+
+// tabRow returns the tab bar row untrimmed. Every glyph in these tests is
+// one cell wide, so rune i is cell i.
+func tabRow(a *App, s tcell.SimulationScreen) []rune {
 	cells, w, _ := s.GetContents()
+	y := tabY(a)
 	row := make([]rune, w)
 	for x := 0; x < w; x++ {
 		row[x] = ' '
-		if r := cells[x].Runes; len(r) > 0 {
+		if r := cells[y*w+x].Runes; len(r) > 0 {
 			row[x] = r[0]
 		}
 	}
@@ -27,8 +34,8 @@ func tabRow(s tcell.SimulationScreen) []rune {
 }
 
 // tabX returns the screen column where name starts on the tab bar, or -1.
-func tabX(s tcell.SimulationScreen, name string) int {
-	row, want := tabRow(s), []rune(name)
+func tabX(a *App, s tcell.SimulationScreen, name string) int {
+	row, want := tabRow(a, s), []rune(name)
 	for x := 0; x+len(want) <= len(row); x++ {
 		if string(row[x:x+len(want)]) == name {
 			return x
@@ -61,11 +68,11 @@ func TestTabBarHiddenWithOneTab(t *testing.T) {
 	a, s := newTestApp(t, 40, 6)
 	openFiles(t, a, "a.txt")
 	l, _ := a.layout()
-	if l.Tabs.H != 0 || l.Text.Y != 0 {
+	if l.Tabs.H != 0 || l.Text.Y != l.Menu.Y+l.Menu.H {
 		t.Fatalf("layout with one tab = %+v", l)
 	}
-	if got := screenLines(s)[0]; !strings.HasPrefix(got, " 1 │ a.txt") {
-		t.Errorf("row 0 = %q", got)
+	if got := screenLines(s)[l.Text.Y]; !strings.HasPrefix(got, " 1 │ a.txt") {
+		t.Errorf("first text row = %q", got)
 	}
 }
 
@@ -73,15 +80,15 @@ func TestTabBarShowsNamesAndMarker(t *testing.T) {
 	a, s := newTestApp(t, 40, 6)
 	openFiles(t, a, "a.txt", "b.txt")
 	typeText(a, "x")
-	if got := string(tabRow(s)); !strings.HasPrefix(got, " a.txt │ b.txt ● ") {
+	if got := string(tabRow(a, s)); !strings.HasPrefix(got, " a.txt │ b.txt ● ") {
 		t.Errorf("tab row = %q", got)
 	}
 	l, _ := a.layout()
-	if l.Tabs.H != 1 || l.Text.Y != 1 {
+	if l.Tabs.H != 1 || l.Text.Y != l.Tabs.Y+1 {
 		t.Errorf("layout = %+v", l)
 	}
-	if got := screenLines(s)[1]; !strings.HasPrefix(got, " 1 │ xb.txt") {
-		t.Errorf("row 1 = %q", got)
+	if got := screenLines(s)[l.Text.Y]; !strings.HasPrefix(got, " 1 │ xb.txt") {
+		t.Errorf("first text row = %q", got)
 	}
 }
 
@@ -140,7 +147,7 @@ func TestTabsKeepTheirState(t *testing.T) {
 }
 
 func TestTabBarAppearingKeepsCursorVisible(t *testing.T) {
-	a, s := newTestApp(t, 40, 6) // 5 text rows with one tab, 4 with two
+	a, s := newTestApp(t, 40, 6) // 4 text rows with one tab, 3 with two
 	openFiles(t, a, "a.txt")
 	ed := a.Active().Ed
 	ed.Paste(numbered(20))
@@ -159,13 +166,13 @@ func TestClickTab(t *testing.T) {
 	a, s := newTestApp(t, 40, 6)
 	openFiles(t, a, "a.txt", "b.txt")
 	l, _ := a.layout()
-	click(a, tabX(s, "a.txt")+2, l.Tabs.Y)
+	click(a, tabX(a, s, "a.txt")+2, l.Tabs.Y)
 	wantActive(t, a, 0)
 	if a.Active().Ed.HasSel {
 		t.Error("click on the tab bar selected text")
 	}
 	// a press on the bar followed by a drag into the text selects nothing
-	x := tabX(s, "b.txt")
+	x := tabX(a, s, "b.txt")
 	mouse(a, x, l.Tabs.Y, tcell.ButtonPrimary, tcell.ModNone)
 	mouse(a, x+3, l.Tabs.Y+2, tcell.ButtonPrimary, tcell.ModNone)
 	mouse(a, x+3, l.Tabs.Y+2, tcell.ButtonNone, tcell.ModNone)
@@ -180,7 +187,7 @@ func TestClickTabClosesPrompt(t *testing.T) {
 	openFiles(t, a, "a.txt", "b.txt")
 	press(a, "Ctrl+F")
 	wantPrompt(t, a, "Find")
-	click(a, tabX(s, "a.txt"), 0)
+	click(a, tabX(a, s, "a.txt"), tabY(a))
 	wantActive(t, a, 0)
 	if a.prompt != nil || a.find != nil {
 		t.Error("prompt still open")
@@ -193,9 +200,9 @@ func TestClickTabIgnoredWithDialog(t *testing.T) {
 	modifiedFile(t, a, "b.txt")
 	press(a, "Ctrl+W")
 	wantDialog(t, a, "Save changes to b.txt?")
-	click(a, tabX(s, "a.txt"), 0)
-	mouse(a, tabX(s, "a.txt"), 0, tcell.ButtonMiddle, tcell.ModNone)
-	mouse(a, tabX(s, "a.txt"), 0, tcell.ButtonNone, tcell.ModNone)
+	click(a, tabX(a, s, "a.txt"), tabY(a))
+	mouse(a, tabX(a, s, "a.txt"), tabY(a), tcell.ButtonMiddle, tcell.ModNone)
+	mouse(a, tabX(a, s, "a.txt"), tabY(a), tcell.ButtonNone, tcell.ModNone)
 	wantActive(t, a, 1)
 	wantDialog(t, a, "Save changes to b.txt?")
 	if len(a.tabs) != 2 {
@@ -217,14 +224,14 @@ func TestMiddleClickClosesWithPrompt(t *testing.T) {
 	press(a, "Alt+3")
 
 	// an unmodified tab that is not active closes at once; the active tab stays
-	middle(a, tabX(s, "b.txt"), 0)
+	middle(a, tabX(a, s, "b.txt"), tabY(a))
 	if len(a.tabs) != 2 || a.Active().Ed.Path != paths[2] {
 		t.Fatalf("tabs %d, active %q", len(a.tabs), a.Active().Ed.Path)
 	}
 	wantNoDialog(t, a)
 
 	// a modified tab is activated and asked about
-	middle(a, tabX(s, "a.txt"), 0)
+	middle(a, tabX(a, s, "a.txt"), tabY(a))
 	wantDialog(t, a, "Save changes to a.txt?")
 	wantActive(t, a, 0)
 	press(a, "d")
@@ -239,10 +246,10 @@ func TestMiddleClickClosesWithPrompt(t *testing.T) {
 func TestMiddleHeldClosesOnce(t *testing.T) {
 	a, s := newTestApp(t, 60, 6)
 	openFiles(t, a, "a.txt", "b.txt", "c.txt")
-	x := tabX(s, "a.txt")
-	mouse(a, x, 0, tcell.ButtonMiddle, tcell.ModNone)
-	mouse(a, x+1, 0, tcell.ButtonMiddle, tcell.ModNone) // motion with the button held
-	mouse(a, x+1, 0, tcell.ButtonNone, tcell.ModNone)
+	x := tabX(a, s, "a.txt")
+	mouse(a, x, tabY(a), tcell.ButtonMiddle, tcell.ModNone)
+	mouse(a, x+1, tabY(a), tcell.ButtonMiddle, tcell.ModNone) // motion with the button held
+	mouse(a, x+1, tabY(a), tcell.ButtonNone, tcell.ModNone)
 	if len(a.tabs) != 2 {
 		t.Errorf("tabs = %d, want 2", len(a.tabs))
 	}
@@ -251,9 +258,9 @@ func TestMiddleHeldClosesOnce(t *testing.T) {
 func TestRightClickTabDoesNothing(t *testing.T) {
 	a, s := newTestApp(t, 40, 6)
 	openFiles(t, a, "a.txt", "b.txt")
-	x := tabX(s, "a.txt")
-	mouse(a, x, 0, tcell.ButtonSecondary, tcell.ModNone)
-	mouse(a, x, 0, tcell.ButtonNone, tcell.ModNone)
+	x := tabX(a, s, "a.txt")
+	mouse(a, x, tabY(a), tcell.ButtonSecondary, tcell.ModNone)
+	mouse(a, x, tabY(a), tcell.ButtonNone, tcell.ModNone)
 	wantActive(t, a, 1)
 	if len(a.tabs) != 2 {
 		t.Errorf("tabs = %d", len(a.tabs))
@@ -274,11 +281,11 @@ func TestDuplicateBaseNames(t *testing.T) {
 	mustOpen(t, a, filepath.Join(root, "x", "a.txt"))
 	mustOpen(t, a, filepath.Join(root, "y", "a.txt"))
 	openFiles(t, a, "b.txt")
-	if got := string(tabRow(s)); !strings.HasPrefix(got, " x/a.txt │ y/a.txt │ b.txt ") {
+	if got := string(tabRow(a, s)); !strings.HasPrefix(got, " x/a.txt │ y/a.txt │ b.txt ") {
 		t.Errorf("tab row = %q", got)
 	}
 	press(a, "Alt+1", "Ctrl+W")
-	if got := string(tabRow(s)); !strings.HasPrefix(got, " a.txt │ b.txt ") {
+	if got := string(tabRow(a, s)); !strings.HasPrefix(got, " a.txt │ b.txt ") {
 		t.Errorf("after closing x/a.txt: tab row = %q", got)
 	}
 }
@@ -292,7 +299,7 @@ func TestTabBarScrollsToActive(t *testing.T) {
 	openFiles(t, a, names...)
 	for _, k := range []string{"Alt+5", "Alt+1", "Alt+PageUp"} {
 		press(a, k)
-		row := string(tabRow(s))
+		row := string(tabRow(a, s))
 		name := names[a.active]
 		if !strings.Contains(row, " "+name+" ") {
 			t.Errorf("%s: active %s not fully shown in %q", k, name, row)
@@ -343,7 +350,7 @@ func TestNewTabNames(t *testing.T) {
 	a, s := newTestApp(t, 60, 6)
 	openFiles(t, a, "a.txt")
 	press(a, "Ctrl+N", "Ctrl+N")
-	if got := string(tabRow(s)); !strings.HasPrefix(got, " a.txt │ untitled │ untitled 2 ") {
+	if got := string(tabRow(a, s)); !strings.HasPrefix(got, " a.txt │ untitled │ untitled 2 ") {
 		t.Errorf("tab row = %q", got)
 	}
 	if got := statusRow(s); !strings.HasPrefix(got, "untitled 2") {
@@ -351,7 +358,7 @@ func TestNewTabNames(t *testing.T) {
 	}
 	// the lowest unused number is reused
 	press(a, "Alt+2", "Ctrl+W", "Ctrl+N")
-	if got := string(tabRow(s)); !strings.HasPrefix(got, " a.txt │ untitled 2 │ untitled ") {
+	if got := string(tabRow(a, s)); !strings.HasPrefix(got, " a.txt │ untitled 2 │ untitled ") {
 		t.Errorf("after reuse: tab row = %q", got)
 	}
 }

@@ -505,18 +505,18 @@ func TestGotoLine(t *testing.T) {
 }
 
 func TestPromptShrinksTextArea(t *testing.T) {
-	a, s := textApp(t, 40, 6, "foo")
+	a, s := textApp(t, 40, 7, "foo") // the menu bar, 5 text rows, the status bar
 	if l, _ := a.layout(); l.Text.H != 5 {
 		t.Fatalf("text rows without a prompt = %d", l.Text.H)
 	}
 	press(a, "Ctrl+F")
 	l, _ := a.layout()
-	if l.Text.H != 4 || l.Prompt.Y != 4 || l.Prompt.H != 1 || l.Prompt.W != 40 {
+	if l.Text.H != 4 || l.Prompt.Y != 5 || l.Prompt.H != 1 || l.Prompt.W != 40 {
 		t.Errorf("Find layout: text %+v prompt %+v", l.Text, l.Prompt)
 	}
 	press(a, "Ctrl+R")
 	l, _ = a.layout()
-	if l.Text.H != 3 || l.Prompt.Y != 3 || l.Prompt.H != 2 {
+	if l.Text.H != 3 || l.Prompt.Y != 4 || l.Prompt.H != 2 {
 		t.Errorf("Replace layout: text %+v prompt %+v", l.Text, l.Prompt)
 	}
 	if !strings.HasPrefix(promptRow(a, s, 1), " Replace:") {

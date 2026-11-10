@@ -27,13 +27,20 @@ const (
 )
 
 // Draw clears the screen, draws every region of m, positions the cursor and
-// shows the result. It returns the layout it used.
+// shows the result. It returns the layout it used. The help screen, when
+// open, replaces everything else; an open menu hides the cursor.
 func Draw(s tcell.Screen, m Model) Layout {
 	w, h := s.Size()
 	l := Compute(w, h, m)
 	s.Clear()
 	s.HideCursor()
+	if m.Help != nil {
+		drawHelp(s, w, h, m.Help)
+		s.Show()
+		return l
+	}
 	if m.Ed != nil {
+		drawMenuBar(s, l.Menu, m.Menu)
 		drawTabs(s, l.Tabs, m)
 		drawGutter(s, l.Gutter, m)
 		drawText(s, l.Text, m)
@@ -43,10 +50,13 @@ func Draw(s tcell.Screen, m Model) Layout {
 			drawDialog(s, l.Prompt, m.Dialog)
 		case m.Prompt != nil:
 			drawPrompt(s, l.Prompt, m.Prompt)
+		case l.Menu.H > 0 && m.Menu.Open >= 0:
+			// a menu is open: no cursor
 		default:
 			placeCursor(s, l.Text, m)
 		}
 		drawStatus(s, l.Status, m)
+		drawDropdown(s, l.Dropdown, m.Menu)
 	}
 	s.Show()
 	return l
