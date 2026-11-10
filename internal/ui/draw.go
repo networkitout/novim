@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -36,7 +37,10 @@ func Draw(s tcell.Screen, m Model) Layout {
 		drawGutter(s, l.Gutter, m)
 		drawText(s, l.Text, m)
 		drawScrollbar(s, l, m)
-		placeCursor(s, l.Text, m)
+		if m.Prompt == nil {
+			placeCursor(s, l.Text, m)
+		}
+		drawPrompt(s, l.Prompt, m.Prompt)
 		drawStatus(s, l.Status, m)
 	}
 	s.Show()
@@ -93,6 +97,9 @@ func drawGutter(s tcell.Screen, r Rect, m Model) {
 
 func drawText(s tcell.Screen, r Rect, m Model) {
 	from, to, hasSel := m.Ed.Selection()
+	// the first match on or after the first visible line
+	mi := sort.Search(len(m.Matches), func(i int) bool { return m.Matches[i].From.Line >= m.Ed.TopLine })
+	var marks []span
 	for row := 0; row < r.H; row++ {
 		li := m.Ed.TopLine + row
 		if li >= m.Ed.Buf.LineCount() {
@@ -103,7 +110,13 @@ func drawText(s tcell.Screen, r Rect, m Model) {
 		if hasSel {
 			sel = lineSpan(li, len(line), from, to)
 		}
-		drawLine(s, r.X, r.Y+row, r.W, line, m.Ed.LeftCol, m.Ed.TabWidth, sel)
+		marks = marks[:0]
+		for ; mi < len(m.Matches) && m.Matches[mi].From.Line == li; mi++ {
+			if mi != m.CurrentMatch {
+				marks = append(marks, span{m.Matches[mi].From.Col, m.Matches[mi].To.Col})
+			}
+		}
+		drawLine(s, r.X, r.Y+row, r.W, line, m.Ed.LeftCol, m.Ed.TabWidth, sel, marks)
 	}
 }
 
@@ -129,16 +142,28 @@ func lineSpan(li, n int, from, to buffer.Pos) span {
 	return sp
 }
 
+// marked reports whether col lies in one of the spans.
+func marked(marks []span, col int) bool {
+	for _, sp := range marks {
+		if sp.has(col) {
+			return true
+		}
+	}
+	return false
+}
+
 // drawLine draws the part of line visible from display column left in a
 // row of width cells starting at screen column x0. Tabs are expanded; a
 // cluster cut by either edge is left blank; zero-width clusters take no cell.
-// Selected clusters, and a selected line break, are drawn in reverse video.
-func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int, sel span) {
+// Selected clusters, and a selected line break, are drawn in reverse video;
+// clusters inside one of the marks are underlined.
+func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int, sel span, marks []span) {
 	col := 0 // display column of the current cluster
 	for c := 0; c < len(line); {
 		n := buffer.NextCol(line, c)
 		cluster := line[c:n]
 		selected := sel.has(c)
+		underline := marked(marks, c)
 		c = n
 		cw := buffer.CellWidth(cluster, col, tabWidth)
 		g, style := "", styleText
@@ -147,6 +172,9 @@ func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int,
 		}
 		if selected {
 			style = style.Reverse(true)
+		}
+		if underline {
+			style = style.Underline(true)
 		}
 		start := col
 		col += cw
@@ -158,7 +186,8 @@ func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int,
 		}
 		if cluster == "\t" {
 			// a tab shows its visible part as blanks, reversed when selected
-			if selected {
+			// and underlined when marked
+			if selected || underline {
 				for x := max(start, left); x < min(col, left+width); x++ {
 					s.Put(x0+x-left, y, " ", style)
 				}

@@ -48,6 +48,10 @@ type App struct {
 	mouse  mouseState
 	paste  pasteState
 
+	prompt *prompt     // the open prompt, nil when none
+	find   *finder     // Find or Replace state while that prompt is open
+	search searchState // the remembered query and options, shared by all tabs
+
 	// Seams for tests.
 	now  func() time.Time
 	save func(path, content string) (fileio.Stamp, bool, error)
@@ -95,13 +99,22 @@ func (a *App) currentStatus() string {
 
 func (a *App) model() ui.Model {
 	t := a.Active()
-	return ui.Model{
-		Ed:          t.Ed,
-		Name:        t.Name(),
-		LineNumbers: a.opts.Config.LineNumbers,
-		Status:      a.currentStatus(),
-		Note:        t.StatusNote,
+	m := ui.Model{
+		Ed:           t.Ed,
+		Name:         t.Name(),
+		LineNumbers:  a.opts.Config.LineNumbers,
+		Status:       a.currentStatus(),
+		Note:         t.StatusNote,
+		CurrentMatch: -1,
 	}
+	if a.prompt != nil {
+		m.Prompt = a.prompt.view()
+	}
+	if a.find != nil {
+		m.Matches = a.find.matches
+		m.CurrentMatch = selectedMatch(t.Ed, a.find.matches)
+	}
+	return m
 }
 
 // layout returns the screen layout for the active tab and its model.
@@ -168,7 +181,12 @@ func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 // handleKey types plain runes and runs bound commands. An unbound key with
 // Shift falls back to the key without Shift: a motion then extends the
 // selection, anything else runs normally. Other unbound keys are ignored.
+// While a prompt is open every key goes to it instead.
 func (a *App) handleKey(ev *tcell.EventKey) {
+	if a.prompt != nil {
+		a.promptKey(ev)
+		return
+	}
 	name := ui.KeyName(ev)
 	if name == "" {
 		a.Active().Ed.InsertText(string(ev.Rune()))
@@ -250,8 +268,17 @@ func (a *App) Exec(cmd keymap.Command) {
 		}
 	case "edit.selectall":
 		ed.SelectAll()
+	case "search.find":
+		a.openSearch(false)
+	case "search.replace":
+		a.openSearch(true)
+	case "search.goto":
+		a.openGoto()
+	case "search.next":
+		a.searchStep(1)
+	case "search.prev":
+		a.searchStep(-1)
 	case "file.new", "file.open", "file.saveas", "file.close",
-		"search.find", "search.next", "search.prev", "search.replace", "search.goto",
 		"view.linenumbers", "view.softwrap", "view.whitespace",
 		"help.keys", "help.about", "menu.open",
 		"tab.next", "tab.prev", "tab.1", "tab.2", "tab.3", "tab.4", "tab.5",

@@ -5,6 +5,7 @@ import (
 
 	"novim/internal/buffer"
 	"novim/internal/editor"
+	"novim/internal/search"
 )
 
 // minScrollbarText is the narrowest text area that gets a scrollbar.
@@ -20,13 +21,16 @@ type Layout struct {
 
 // Model is everything Draw needs to render one frame.
 type Model struct {
-	Ed          *editor.Editor
-	Name        string // display name; "untitled" when Ed.Path == ""
-	LineNumbers bool
-	Status      string // transient message; "" shows the normal left field
-	Note        string // tab status note such as "read-only", shown in parentheses
-	Language    string
-	// fields added by later tasks: Tabs, Menu, Prompt, Matches, Spans, ShowWhitespace, Dialog
+	Ed           *editor.Editor
+	Name         string // display name; "untitled" when Ed.Path == ""
+	LineNumbers  bool
+	Status       string // transient message; "" shows the normal left field
+	Note         string // tab status note such as "read-only", shown in parentheses
+	Language     string
+	Prompt       *PromptView    // the open prompt, nil when none
+	Matches      []search.Match // underlined in the text, in document order
+	CurrentMatch int            // index in Matches of the current match (drawn as the selection), -1 when none
+	// fields added by later tasks: Tabs, Menu, Spans, ShowWhitespace, Dialog
 }
 
 // gutterWidth is the width of " 12 │ ": a leading space, the right-aligned
@@ -36,10 +40,12 @@ func gutterWidth(lineCount int) int {
 }
 
 // Compute divides a w x h screen: the text area fills everything except the
-// last row, which is the status bar. With fewer than two rows there is no
-// status bar; when the gutter would leave no text column it is dropped. The
-// rightmost column becomes the scrollbar when the lines do not all fit and
-// the text area is at least ten columns wide.
+// last row, which is the status bar, and the prompt rows above it (one per
+// field) while a prompt is open. With fewer than two rows there is no status
+// bar; the prompt keeps at least one row even when that leaves no text row.
+// When the gutter would leave no text column it is dropped. The rightmost
+// column becomes the scrollbar when the lines do not all fit and the text
+// area is at least ten columns wide.
 func Compute(w, h int, m Model) Layout {
 	var l Layout
 	if w <= 0 || h <= 0 {
@@ -49,6 +55,11 @@ func Compute(w, h int, m Model) Layout {
 	if h >= 2 {
 		textH = h - 1
 		l.Status = Rect{0, h - 1, w, 1}
+	}
+	if m.Prompt != nil {
+		rows := min(max(len(m.Prompt.Fields), 1), textH)
+		textH -= rows
+		l.Prompt = Rect{0, textH, w, rows}
 	}
 	gw := 0
 	if m.LineNumbers && m.Ed != nil {
@@ -79,12 +90,13 @@ const (
 	InScroll
 	InTab
 	InMenu
-	InPrompt
+	InPrompt // Index is the prompt row, which is also the field index
+	InToggle // Index is the toggle's index in PromptView.Toggles
 	InStatus
 )
 
 // Target is what lies under a screen cell. Pos is set for InText and
-// InGutter; Index is for tabs and menus.
+// InGutter; Index is for tabs, menus, prompt rows and toggles.
 type Target struct {
 	Region Region
 	Pos    buffer.Pos
@@ -116,7 +128,7 @@ func Hit(l Layout, m Model, x, y int) Target {
 	case l.Menu.contains(x, y):
 		return Target{Region: InMenu}
 	case l.Prompt.contains(x, y):
-		return Target{Region: InPrompt}
+		return promptHit(l.Prompt, m.Prompt, x, y)
 	case l.Status.contains(x, y):
 		return Target{Region: InStatus}
 	}

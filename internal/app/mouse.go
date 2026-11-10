@@ -84,6 +84,8 @@ func (a *App) mousePress(l ui.Layout, m ui.Model, x, y int, shift bool) {
 	t := ui.Hit(l, m, x, y)
 	a.mouse.drag = dragNone
 	switch t.Region {
+	case ui.InPrompt, ui.InToggle:
+		a.promptClick(t)
 	case ui.InScroll:
 		a.mouse.drag = dragScroll
 		a.scrollTo(l, m, y)
@@ -203,10 +205,14 @@ func (p *pasteState) stale(now time.Time) bool {
 }
 
 // endPaste inserts the collected text as one undo step; an empty paste
-// changes nothing.
+// changes nothing. While a prompt is open the first line goes to its field.
 func (a *App) endPaste() {
 	text := a.paste.text.String()
 	a.paste = pasteState{}
+	if a.prompt != nil {
+		a.promptPaste(text)
+		return
+	}
 	if text != "" {
 		a.Active().Ed.Paste(text)
 		a.follow = true
