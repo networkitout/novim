@@ -336,6 +336,26 @@ func TestViewToggleSaveError(t *testing.T) {
 	}
 }
 
+func TestViewToggleNeverWritesBadConfig(t *testing.T) {
+	a, s := textApp(t, 80, 10, "abc")
+	bad := writeFile(t, "config.toml", "line_numbers = maybe\n")
+	a.opts.ConfigPath = bad
+	a.opts.ConfigReadOnly = true
+	if l, _ := a.layout(); l.Gutter.W == 0 {
+		t.Fatal("no gutter before the toggle")
+	}
+	press(a, "F10", "Left", "Left", "Enter") // View, Line numbers
+	if l, _ := a.layout(); l.Gutter.W != 0 || a.opts.Config.LineNumbers {
+		t.Errorf("gutter width = %d, LineNumbers = %v", l.Gutter.W, a.opts.Config.LineNumbers)
+	}
+	if got := statusRow(s); !strings.HasPrefix(got, "Settings not saved: config file has errors") {
+		t.Errorf("status = %q", got)
+	}
+	if got := readFile(t, bad); got != "line_numbers = maybe\n" {
+		t.Errorf("config file = %q", got)
+	}
+}
+
 func TestViewToggleWithoutConfigPath(t *testing.T) {
 	a, _ := newTestApp(t, 80, 10)
 	path := a.opts.ConfigPath
@@ -559,7 +579,11 @@ func TestHelpWrapsAtWords(t *testing.T) {
 func TestHelpTinyScreens(t *testing.T) {
 	for _, size := range [][2]int{{10, 3}, {1, 1}} {
 		a, s := newTestApp(t, size[0], size[1])
-		press(a, "F1", "Down", "PageDown", "PageDown", "Up", "PageUp")
+		press(a, "F1")
+		if a.help == nil {
+			t.Fatalf("%v: help did not open", size)
+		}
+		press(a, "Down", "PageDown", "PageDown", "Up", "PageUp")
 		mouse(a, 0, 0, tcell.WheelDown, tcell.ModNone)
 		s.SetSize(size[1], size[0]) // and turned sideways
 		a.HandleEvent(tcell.NewEventResize(size[1], size[0]))
@@ -567,5 +591,14 @@ func TestHelpTinyScreens(t *testing.T) {
 		if a.help != nil {
 			t.Errorf("%v: help still open", size)
 		}
+	}
+}
+
+func TestMenuNarrowScreens(t *testing.T) {
+	for _, w := range []int{1, 2} {
+		a, _ := textApp(t, w, 6, "abc\ndef")
+		press(a, "F10", "Down")
+		click(a, 0, 1)
+		a.Draw() // must not panic
 	}
 }

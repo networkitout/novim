@@ -26,6 +26,7 @@ type Options struct {
 	Keys                 *keymap.Map          // nil means keymap.Defaults()
 	Clipboard            *clipboard.Clipboard // nil means an internal-only clipboard
 	Version              string               // shown by About
+	ConfigReadOnly       bool                 // the config file failed to load: never write it
 }
 
 // App is the running editor.

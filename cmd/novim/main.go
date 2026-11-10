@@ -135,7 +135,7 @@ func session(s tcell.Screen, targets []target, input []byte, note string) error 
 	}
 
 	cfgPath := config.Path()
-	cfg, keys, problems := loadConfig(cfgPath)
+	cfg, keys, problems, readOnly := loadConfig(cfgPath)
 	a := app.New(s, app.Options{
 		ConfigPath: cfgPath,
 		StateDir:   stateDir(),
@@ -143,6 +143,8 @@ func session(s tcell.Screen, targets []target, input []byte, note string) error 
 		Keys:       keys,
 		Clipboard:  clipboard.New(tty),
 		Version:    version,
+		// a file that failed to load is never overwritten
+		ConfigReadOnly: readOnly,
 	})
 
 	if msg := openTargets(a, targets, input); msg != "" {
@@ -159,14 +161,15 @@ func session(s tcell.Screen, targets []target, input []byte, note string) error 
 
 // loadConfig reads the config file and applies its [keys] overrides. Each
 // problem becomes a startup message; the affected settings keep their
-// defaults.
-func loadConfig(path string) (config.Config, *keymap.Map, []string) {
-	var problems []string
+// defaults. readOnly reports that the file failed to load, so the session
+// must never write settings over it.
+func loadConfig(path string) (cfg config.Config, keys *keymap.Map, problems []string, readOnly bool) {
 	cfg, err := config.Load(path)
+	readOnly = err != nil
 	if err != nil {
 		problems = append(problems, "Config error: "+err.Error()+", using defaults")
 	}
-	keys := keymap.Defaults()
+	keys = keymap.Defaults()
 	cmds := make([]string, 0, len(cfg.Keys))
 	for c := range cfg.Keys {
 		cmds = append(cmds, c)
@@ -177,7 +180,7 @@ func loadConfig(path string) (config.Config, *keymap.Map, []string) {
 			problems = append(problems, "Config error: "+err.Error()+", using defaults")
 		}
 	}
-	return cfg, keys, problems
+	return cfg, keys, problems, readOnly
 }
 
 // stateDir is $XDG_STATE_HOME/novim, else ~/.local/state/novim.

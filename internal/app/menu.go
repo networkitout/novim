@@ -217,12 +217,17 @@ func (a *App) viewSetting(cmd keymap.Command) *bool {
 	return nil
 }
 
-// toggleView flips a View setting for this session and saves the settings;
-// with no config path nothing is saved.
+// toggleView flips a View setting for this session and saves the settings.
+// With no config path nothing is saved; when the config file failed to
+// load it is never written, so its contents are not lost.
 func (a *App) toggleView(cmd keymap.Command) {
 	p := a.viewSetting(cmd)
 	*p = !*p
 	if a.opts.ConfigPath == "" {
+		return
+	}
+	if a.opts.ConfigReadOnly {
+		a.SetStatus("Settings not saved: config file has errors")
 		return
 	}
 	if err := config.Save(a.opts.ConfigPath, a.opts.Config); err != nil {
