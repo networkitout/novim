@@ -435,8 +435,10 @@ func TestQuitAfterUndoLeavesNoRecovery(t *testing.T) {
 	wantNoRecovery(t, a, p)
 }
 
-// A tab whose changes were dropped with Don't save during a quit is not
-// written again by a flush while the quit asks about the next tab.
+// A tab whose changes were dropped with Don't save during a quit that
+// completes leaves no recovery file, even when a tick wrote one again while
+// the quit was asking about the next tab (the quit could still have been
+// abandoned then).
 func TestQuitDontSaveNotRewritten(t *testing.T) {
 	a, s := newTestApp(t, 80, 8)
 	p1 := modifiedFile(t, a, "a.txt")
@@ -447,7 +449,6 @@ func TestQuitDontSaveNotRewritten(t *testing.T) {
 	press(a, "d")
 	wantDialog(t, a, "Save changes to b.txt?")
 	a.FlushRecovery() // a tick while the second dialog is open
-	wantNoRecovery(t, a, p1)
 	s.InjectKey(tcell.KeyRune, 's', tcell.ModNone)
 	if err := runFor(t, a); err != nil {
 		t.Fatal(err)
@@ -455,6 +456,54 @@ func TestQuitDontSaveNotRewritten(t *testing.T) {
 	wantNoRecovery(t, a, p1)
 	wantNoRecovery(t, a, p2)
 	wantFile(t, p2, "hello!\n")
+}
+
+// Don't save in a quit that is then cancelled leaves the tab open with its
+// edits: they are protected again.
+func TestAbandonedQuitProtectsDontSaveTab(t *testing.T) {
+	a, _ := newTestApp(t, 80, 8)
+	p1 := modifiedFile(t, a, "a.txt")
+	modifiedFile(t, a, "b.txt")
+	press(a, "Ctrl+Q", "d")
+	wantDialog(t, a, "Save changes to b.txt?")
+	press(a, "Esc")
+	if a.quit {
+		t.Fatal("quit after Cancel")
+	}
+	a.FlushRecovery()
+	if got, want := recovered(t, a, p1), a.tabs[0].Ed.Text(); got != want {
+		t.Errorf("recovery = %q, want %q", got, want)
+	}
+	a.Shutdown() // and on shutdown too
+	recovered(t, a, p1)
+}
+
+func TestQuitAbandonedInSaveAsProtectsDontSaveTab(t *testing.T) {
+	a, _ := newTestApp(t, 80, 8)
+	p1 := modifiedFile(t, a, "a.txt")
+	press(a, "Ctrl+N")
+	typeText(a, "unnamed")
+	press(a, "Ctrl+Q", "d")
+	wantDialog(t, a, "Save changes to untitled?")
+	press(a, "s")
+	wantPrompt(t, a, "Save as")
+	press(a, "Esc")
+	if a.quit {
+		t.Fatal("quit after the Save as prompt was cancelled")
+	}
+	a.FlushRecovery()
+	if got := recovered(t, a, p1); got != "hello!\n" {
+		t.Errorf("recovery = %q", got)
+	}
+}
+
+func TestCloseDontSaveLeavesNoRecovery(t *testing.T) {
+	a, _ := newTestApp(t, 80, 8)
+	p := modifiedFile(t, a, "a.txt")
+	a.FlushRecovery()
+	press(a, "Ctrl+W", "d")
+	a.FlushRecovery()
+	wantNoRecovery(t, a, p)
 }
 
 func TestRecoverKeepsRecoveredLineEndings(t *testing.T) {

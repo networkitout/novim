@@ -199,7 +199,9 @@ func (a *App) Run() error {
 	if a.rec.stopped { // Shutdown has flushed
 		return fmt.Errorf("%w (%v)", ErrShutdown, a.rec.signal)
 	}
-	a.FlushRecovery() // no stale file for a tab undone to its saved text
+	// No stale file for a tab undone to its saved text, nor for changes
+	// dropped with Don't save by the quit that completed.
+	a.flush(a.quit)
 	return nil
 }
 

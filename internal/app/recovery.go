@@ -78,8 +78,9 @@ type tabRecovery struct {
 	// must not touch: one on offer, or one for a read-only file. The hold
 	// lasts while the tab's path is that path.
 	held string
-	// dropped marks changes the user chose not to save, at Gen dropGen:
-	// they get no recovery file until the text changes again.
+	// dropped marks changes the user chose not to save, at Gen dropGen.
+	// Only the flush of a quit that completes honours it: until then the
+	// quit may be abandoned and the edits are still open.
 	dropped bool
 	dropGen uint64
 }
@@ -131,16 +132,21 @@ func (t *Tab) recoveryKey() string {
 // file of a tab that is unmodified again. It never touches the user's files
 // and never fails: when the state directory cannot be written, recovery is
 // disabled for the session and the status bar says so once.
-func (a *App) FlushRecovery() {
+func (a *App) FlushRecovery() { a.flush(false) }
+
+// flush is FlushRecovery. quitting is set for the last flush of a quit
+// that completed: a tab whose changes were dropped with Don't save in it
+// then has its recovery file removed instead of written.
+func (a *App) flush(quitting bool) {
 	if a.opts.StateDir == "" {
 		return
 	}
 	for _, t := range a.tabs {
-		a.flushTab(t)
+		a.flushTab(t, quitting)
 	}
 }
 
-func (a *App) flushTab(t *Tab) {
+func (a *App) flushTab(t *Tab, quitting bool) {
 	key := t.recoveryKey()
 	switch {
 	case key == "":
@@ -150,10 +156,10 @@ func (a *App) flushTab(t *Tab) {
 	case t.rec.held != "": // Save as moved the tab off the held path
 		t.rec.held = ""
 	}
-	if t.rec.dropped && t.rec.dropGen == t.Ed.Gen() {
+	if quitting && t.rec.dropped && t.rec.dropGen == t.Ed.Gen() {
+		a.dropRecovery(t, t.Ed.Path)
 		return
 	}
-	t.rec.dropped = false
 	if !t.Ed.Modified() {
 		a.dropRecovery(t)
 		return
@@ -212,8 +218,8 @@ func (a *App) recoveryOwned(t *Tab, abs string) bool {
 	return false
 }
 
-// discardRecovery removes t's recovery files after Don't save. Until its
-// text changes again, its dropped changes get no new one.
+// discardRecovery removes t's recovery files after Don't save and marks
+// its changes as dropped, for the flush of the quit, if one completes.
 func (a *App) discardRecovery(t *Tab) {
 	a.dropRecovery(t, t.Ed.Path)
 	t.rec.dropped, t.rec.dropGen = true, t.Ed.Gen()
