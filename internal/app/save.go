@@ -51,7 +51,8 @@ func (a *App) checkDisk(t *Tab, write, cancel func()) {
 
 // write saves t's text to path and reports whether it succeeded, showing
 // the outcome in the status bar. On success path becomes t's file: its
-// stamp is updated, the buffer is unmodified and, after a Save as or for a
+// stamp is updated, the buffer is unmodified, its recovery files (for the
+// old path and the new one) are removed and, after a Save as or for a
 // read-only tab, the read-only state is checked again and the language is
 // detected again.
 func (a *App) write(t *Tab, path string) bool {
@@ -66,6 +67,7 @@ func (a *App) write(t *Tab, path string) bool {
 		a.SetStatus("Save failed: " + err.Error())
 		return false
 	}
+	a.dropRecovery(t, ed.Path, path)
 	if path != ed.Path || ed.ReadOnly {
 		ed.Path = path
 		ed.ReadOnly = !writable(path)

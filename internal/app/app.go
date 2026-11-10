@@ -3,6 +3,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -56,10 +57,12 @@ type App struct {
 	menu   menuState    // the open menu, if any
 	help   *ui.HelpView // the help screen, nil when closed; it hides everything
 	hl     hlScheduler  // background syntax highlighting
+	rec    recoveryState
 
 	// Seams for tests.
-	now  func() time.Time
-	save func(path, content string) (fileio.Stamp, bool, error)
+	now   func() time.Time
+	save  func(path, content string) (fileio.Stamp, bool, error)
+	every func(d time.Duration, f func()) (stop func()) // the recovery ticker
 }
 
 // New returns an App drawing on s, holding one empty, unnamed tab. There is
@@ -79,6 +82,7 @@ func New(s tcell.Screen, o Options) *App {
 		statusDelay: statusDuration,
 		now:         time.Now,
 		save:        fileio.Save,
+		every:       every,
 		hl:          newScheduler(),
 	}
 	a.NewTab()
@@ -150,8 +154,10 @@ func (a *App) layout() (ui.Layout, ui.Model) {
 // Draw redraws the screen. It brings a small buffer's syntax spans up to
 // date and sets the wrap width from the layout. Unless the view was scrolled
 // by the wheel or the scrollbar since the last key or click, it first
-// scrolls the active buffer so the cursor is visible.
+// scrolls the active buffer so the cursor is visible. A queued offer of
+// recovered text opens its dialog first.
 func (a *App) Draw() {
+	a.offerRecovery()
 	a.refreshHighlight(a.Active())
 	l, m := a.layout()
 	m.Ed.PageRows = l.Text.H
@@ -166,17 +172,31 @@ func (a *App) Draw() {
 }
 
 // Run draws and handles events until the user quits or the screen is
-// finalised.
+// finalised. Every recoveryInterval it flushes recovery files. After a
+// ShutdownEvent it returns ErrShutdown; when handling an event or drawing
+// panics, it flushes recovery files and returns a *PanicError.
 func (a *App) Run() error {
+	stop := a.startFlushing()
+	defer stop()
 	for !a.quit {
-		if !a.paste.active { // a paste arrives as one key event per character
-			a.Draw()
+		var ev tcell.Event
+		p, stack := a.guarded(func() {
+			if !a.paste.active { // a paste arrives as one key event per character
+				a.Draw()
+			}
+			if ev = a.screen.PollEvent(); ev != nil {
+				a.HandleEvent(ev)
+			}
+		})
+		if p != nil {
+			return &PanicError{Value: p, Stack: stack}
 		}
-		ev := a.screen.PollEvent()
 		if ev == nil {
 			return nil
 		}
-		a.HandleEvent(ev)
+	}
+	if a.rec.stopped {
+		return fmt.Errorf("%w (%v)", ErrShutdown, a.rec.signal)
 	}
 	return nil
 }
@@ -184,7 +204,7 @@ func (a *App) Run() error {
 // HandleEvent processes one event and reports whether the editor should
 // quit. Keys between the start and end of a bracketed paste are pasted text,
 // never commands. Interrupts carry the highlighter's idle checks and
-// results.
+// results, the recovery ticker and shutdown requests.
 func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 	if _, isKey := ev.(*tcell.EventKey); isKey && a.paste.stale(a.now()) {
 		a.endPaste()
@@ -199,6 +219,11 @@ func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 			a.onIdle()
 		case *tokenised:
 			a.onTokenised(d)
+		case flushEvent:
+			a.FlushRecovery()
+		case shutdownEvent:
+			a.Shutdown()
+			a.rec.stopped, a.rec.signal, a.quit = true, d.sig, true
 		}
 	case *tcell.EventPaste:
 		a.handlePaste(ev)

@@ -29,9 +29,10 @@ type dialog struct {
 	actions map[string]func()
 }
 
-// ask opens a dialog showing message with the buttons, the last of which
-// must be Cancel. It replaces any open dialog; an open prompt stays, hidden,
-// for the actions to keep or close.
+// ask opens a dialog showing message with the buttons, normally ending in
+// Cancel; Esc presses Cancel, which just closes a dialog that has no Cancel
+// button or no action for it. It replaces any open dialog; an open prompt
+// stays, hidden, for the actions to keep or close.
 func (a *App) ask(message string, buttons []string, actions map[string]func()) {
 	a.dialog = &dialog{message: message, buttons: buttons, actions: actions}
 }

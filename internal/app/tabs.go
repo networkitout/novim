@@ -27,6 +27,7 @@ type Tab struct {
 	// untitled numbers an unnamed tab: 1 is "untitled", n is "untitled n".
 	untitled int
 	hl       tabHighlight // syntax highlighting; the zero value is plain text
+	rec      tabRecovery  // its recovery file
 }
 
 // Name is the base name of the tab's path or, for an unnamed tab,
@@ -173,6 +174,8 @@ func (t *Tab) pristine() bool {
 // open activates its tab instead, and an active pristine tab is replaced.
 // line and col are 1-based (col counts display columns); 0 leaves the
 // cursor at the start. A load error is returned for the caller to report.
+// Unsaved text from a previous session, found in a recovery file, is
+// offered before the next key is handled.
 func (a *App) Open(path string, line, col int) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -196,6 +199,7 @@ func (a *App) Open(path string, line, col int) error {
 	a.loaded(t, f)
 	a.placeTab(t)
 	placeCursor(ed, line, col)
+	a.checkRecovery(t)
 	return nil
 }
 
@@ -240,7 +244,8 @@ func (a *App) loaded(t *Tab, f fileio.File) {
 
 // reload replaces t's buffer with its file's current content, discarding
 // the undo history and keeping the cursor and scroll position as far as
-// they still fit. When the file cannot be read the buffer is kept.
+// they still fit, and removes the tab's recovery file. When the file cannot
+// be read the buffer is kept.
 func (a *App) reload(t *Tab) {
 	path := t.Ed.Path
 	ed, f, err := a.load(path)
@@ -257,6 +262,7 @@ func (a *App) reload(t *Tab) {
 	ed.LeftCol = old.LeftCol
 	t.Ed = ed
 	a.loaded(t, f)
+	a.dropRecovery(t, path)
 	a.follow = true
 }
 
@@ -272,6 +278,7 @@ func (a *App) closeTab(i int) {
 		a.closeActive()
 		return
 	}
+	a.dropRecovery(a.tabs[i], a.tabs[i].Ed.Path)
 	a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
 	if i < a.active {
 		a.active--
@@ -279,10 +286,12 @@ func (a *App) closeTab(i int) {
 }
 
 // closeActive closes the active tab, asking first when it has unsaved
-// changes. Closing the last tab leaves one empty, unnamed tab.
+// changes, and removes its recovery file. Closing the last tab leaves one
+// empty, unnamed tab.
 func (a *App) closeActive() {
 	a.confirmUnsaved(func() {
 		a.closePrompt()
+		a.dropRecovery(a.Active(), a.Active().Ed.Path) // saved, or its changes dropped
 		a.tabs = append(a.tabs[:a.active], a.tabs[a.active+1:]...)
 		if len(a.tabs) == 0 {
 			a.NewTab()
@@ -307,8 +316,9 @@ func (a *App) quitFrom(i int) {
 }
 
 // confirmUnsaved runs then at once when the active tab is unmodified.
-// Otherwise it asks: Save runs then once the save succeeded, Don't save runs
-// it straight away, Cancel drops it.
+// Otherwise it asks: Save runs then once the save succeeded, Don't save
+// removes the tab's recovery file and runs it straight away, Cancel drops
+// it.
 func (a *App) confirmUnsaved(then func()) {
 	t := a.Active()
 	if !t.Ed.Modified() {
@@ -316,8 +326,11 @@ func (a *App) confirmUnsaved(then func()) {
 		return
 	}
 	a.ask("Save changes to "+t.Name()+"?", []string{btnSave, btnDontSave, btnCancel}, map[string]func(){
-		btnSave:     func() { a.saveActive(then) },
-		btnDontSave: then,
+		btnSave: func() { a.saveActive(then) },
+		btnDontSave: func() {
+			a.dropRecovery(t, t.Ed.Path)
+			then()
+		},
 	})
 }
 

@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"os/signal"
 	"sort"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 
@@ -48,11 +50,25 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "novim: %v\n", err)
 		return 1
 	}
-	if err := session(s, c.Targets, input, note); err != nil {
-		fmt.Fprintf(os.Stderr, "novim: %v\n", err)
+	return exitStatus(session(s, c.Targets, input, note), os.Stderr)
+}
+
+// exitStatus reports how a session ended, on w, once the terminal has been
+// restored. A crash is 2 with its stack; a signal is 1, silently, since
+// recovery files hold the unsaved text; any other error is 1.
+func exitStatus(err error, w io.Writer) int {
+	var crash *app.PanicError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &crash):
+		fmt.Fprintf(w, "novim crashed: %v\n%s", crash.Value, crash.Stack)
+		return 2
+	case errors.Is(err, app.ErrShutdown):
 		return 1
 	}
-	return 0
+	fmt.Fprintf(w, "novim: %v\n", err)
+	return 1
 }
 
 // exists reports whether path names something on disk.
@@ -122,8 +138,18 @@ func initScreen() (tcell.Screen, error) {
 
 // session runs the editor on an initialised screen and finalises it, also
 // when the editor panics. note, when not empty, is shown at startup.
+// SIGTERM, SIGHUP and SIGINT make the editor write its recovery files and
+// stop without asking anything.
 func session(s tcell.Screen, targets []target, input []byte, note string) error {
 	defer s.Fini()
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
+	done := make(chan struct{})
+	go forwardSignals(s.PostEvent, sigs, done)
+	defer func() {
+		signal.Stop(sigs)
+		close(done)
+	}()
 	s.EnableMouse(tcell.MouseDragEvents)
 	s.EnablePaste()
 
@@ -138,7 +164,7 @@ func session(s tcell.Screen, targets []target, input []byte, note string) error 
 	cfg, keys, problems, readOnly := loadConfig(cfgPath)
 	a := app.New(s, app.Options{
 		ConfigPath: cfgPath,
-		StateDir:   stateDir(),
+		StateDir:   fileio.StateDir(),
 		Config:     cfg,
 		Keys:       keys,
 		Clipboard:  clipboard.New(tty),
@@ -183,14 +209,25 @@ func loadConfig(path string) (cfg config.Config, keys *keymap.Map, problems []st
 	return cfg, keys, problems, readOnly
 }
 
-// stateDir is $XDG_STATE_HOME/novim, else ~/.local/state/novim.
-func stateDir() string {
-	if x := os.Getenv("XDG_STATE_HOME"); x != "" {
-		return filepath.Join(x, "novim")
+// signalRetries and signalRetryDelay bound how long a signal waits for room
+// in a full event queue.
+const (
+	signalRetries    = 10
+	signalRetryDelay = 20 * time.Millisecond
+)
+
+// forwardSignals posts a shutdown event for each signal on sigs until done
+// is closed, retrying a few times while the event queue is full. It never
+// touches the editor's state: the event loop does the work.
+func forwardSignals(post func(tcell.Event) error, sigs <-chan os.Signal, done <-chan struct{}) {
+	for {
+		select {
+		case <-done:
+			return
+		case sig := <-sigs:
+			for i := 0; i < signalRetries && post(app.ShutdownEvent(sig)) != nil; i++ {
+				time.Sleep(signalRetryDelay)
+			}
+		}
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = "."
-	}
-	return filepath.Join(home, ".local", "state", "novim")
 }
