@@ -220,3 +220,24 @@ func TestBackgroundHighlightGoroutine(t *testing.T) {
 	typeText(a, "//")
 	waitFor("the comment colour", func() bool { return cellFg(a, s, 2, 0) == tcell.ColorGray })
 }
+
+func TestNoHighlightOnceOver5MB(t *testing.T) {
+	a, s := newTestApp(t, 40, 6)
+	f := syncHooks(a)
+	now := fakeClock(a)
+	mustOpen(t, a, writeFile(t, "a.go", "var s = 1\n"))
+	a.Active().Ed.SetCursor(a.Active().Ed.Buf.End(), false)
+	a.Active().Ed.Paste(strings.Repeat("var x = 1\n", highlightLimit/10+1))
+	a.Draw()
+	*now = now.Add(idleDelay)
+	f.idle(a, s)
+	if f.runs != 0 || len(f.timers) != 0 {
+		t.Errorf("over 5 MB: %d jobs, %d timers", f.runs, len(f.timers))
+	}
+	a.Active().Ed.SetCursor(a.Active().Ed.Buf.End(), false)
+	a.Exec("move.filestart")
+	a.Draw()
+	if fg := cellFg(a, s, 0, 0); fg != tcell.ColorPurple {
+		t.Errorf("installed spans dropped: 'v' colour %v", fg)
+	}
+}

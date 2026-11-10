@@ -450,12 +450,12 @@ func (e *Editor) EnsureVisible(rows, cols int) {
 }
 
 // ScrollBy scrolls the view by visualRows (negative is up) without moving the
-// cursor. It stops at the first visual row and at the last buffer line.
+// cursor. It stops at the first visual row and at the last visual row of the
+// last line (with wrap off, the last line).
 func (e *Editor) ScrollBy(visualRows int) {
 	e.clampTop()
 	p := rowPos{e.TopLine, e.TopSub}
-	lastLine := e.Buf.LineCount() - 1
-	for ; visualRows > 0 && p.line < lastLine; visualRows-- {
+	for ; visualRows > 0; visualRows-- {
 		next, ok := e.nextRow(p)
 		if !ok {
 			break

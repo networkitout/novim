@@ -204,3 +204,44 @@ func TestShowWhitespaceToggle(t *testing.T) {
 		t.Errorf("on: row = %q", got)
 	}
 }
+
+func TestWrapCursorVisibleAtFullRow(t *testing.T) {
+	a, s := newTestApp(t, 30, 8)
+	l, _ := a.layout()
+	wantVisible := func(what string) {
+		t.Helper()
+		l, _ := a.layout()
+		x, y, vis := s.GetCursor()
+		if !vis || x < l.Text.X || x >= l.Text.X+l.Text.W || y < l.Text.Y || y >= l.Text.Y+l.Text.H {
+			t.Errorf("%s: cursor (%d,%d,%v) outside the text area %+v", what, x, y, vis, l.Text)
+		}
+	}
+	typeText(a, strings.Repeat("a", l.Text.W))
+	wantVisible("after a full row")
+	typeText(a, " ")
+	wantVisible("after a hanging space")
+}
+
+func TestWheelScrollsWithinOneWrappedLine(t *testing.T) {
+	a, s := textApp(t, 30, 8, strings.Repeat("abcdefghij", 40))
+	l, _ := a.layout()
+	before := textRow(a, s, l.Text.Y)
+	mouse(a, l.Text.X+1, l.Text.Y+1, tcell.WheelDown, tcell.ModNone)
+	if got := textRow(a, s, l.Text.Y); got == before {
+		t.Errorf("wheel down did not change the top row %q", got)
+	}
+	if ed := a.Active().Ed; ed.TopLine != 0 || ed.TopSub != wheelStep {
+		t.Errorf("wheel down: %d/%d", ed.TopLine, ed.TopSub)
+	}
+}
+
+func TestDragAutoscrollWithinOneWrappedLine(t *testing.T) {
+	a, _ := textApp(t, 30, 8, strings.Repeat("abcdefghij", 40))
+	l, _ := a.layout()
+	ed := a.Active().Ed
+	mouse(a, l.Text.X, l.Text.Y, tcell.ButtonPrimary, tcell.ModNone)
+	mouse(a, l.Text.X, l.Text.Y+l.Text.H-1, tcell.ButtonPrimary, tcell.ModNone)
+	if ed.TopSub == 0 {
+		t.Errorf("drag on the last row did not scroll: %d/%d", ed.TopLine, ed.TopSub)
+	}
+}

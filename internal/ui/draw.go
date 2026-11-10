@@ -53,7 +53,7 @@ func Draw(s tcell.Screen, m Model) Layout {
 		case l.Menu.H > 0 && m.Menu.Open >= 0:
 			// a menu is open: no cursor
 		default:
-			placeCursor(s, l.Text, m, rows)
+			placeCursor(s, l, m, rows)
 		}
 		drawStatus(s, l.Status, m)
 		drawDropdown(s, l.Dropdown, m.Menu)

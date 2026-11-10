@@ -288,3 +288,30 @@ func TestLongLineIsFast(t *testing.T) {
 		}
 	}
 }
+
+// TestWrapCursorAtFullRow: a cursor at or past the text width on its visual
+// row (a full row, or after a blank hanging past the width) is drawn on the
+// row's last cell.
+func TestWrapCursorAtFullRow(t *testing.T) {
+	cases := []struct {
+		text       string
+		col        int
+		wantX, row int
+	}{
+		{"aaaaaa", 6, 5, 0},        // x == W
+		{"aaaaaa ", 7, 5, 0},       // x == W+1: hanging blank
+		{"aaaaa bbbbbb", 12, 5, 1}, // full second row
+		{"aaaaa bbbbbb", 6, 0, 1},  // start of the second row
+	}
+	for _, tc := range cases {
+		m := wrapModel(tc.text)
+		m.LineNumbers = false
+		s := newScreen(t, 6, 5)
+		m.Ed.SetCursor(buffer.Pos{Col: tc.col}, false)
+		l := Draw(s, m)
+		x, y, vis := s.GetCursor()
+		if !vis || x != l.Text.X+tc.wantX || y != l.Text.Y+tc.row {
+			t.Errorf("%q col %d: cursor = (%d,%d,%v), want (%d,%d)", tc.text, tc.col, x, y, vis, tc.wantX, tc.row)
+		}
+	}
+}

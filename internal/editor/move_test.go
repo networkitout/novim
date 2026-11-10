@@ -351,3 +351,20 @@ func TestEmptySelectionDoesNotCollapseToOrigin(t *testing.T) {
 		t.Fatalf("empty buffer: %v", e.Cursor)
 	}
 }
+
+func TestScrollByWithinLastLine(t *testing.T) {
+	e := New(strings.Repeat("x", 200))
+	e.WrapWidth = 10 // 20 visual rows
+	e.ScrollBy(5)
+	if e.TopLine != 0 || e.TopSub != 5 {
+		t.Fatalf("ScrollBy(5): %d/%d", e.TopLine, e.TopSub)
+	}
+	e.ScrollBy(1000)
+	if e.TopLine != 0 || e.TopSub != 19 {
+		t.Fatalf("ScrollBy(1000): %d/%d, want the last row 0/19", e.TopLine, e.TopSub)
+	}
+	e.ScrollBy(-1000)
+	if e.TopLine != 0 || e.TopSub != 0 {
+		t.Fatalf("ScrollBy(-1000): %d/%d", e.TopLine, e.TopSub)
+	}
+}

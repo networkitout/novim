@@ -317,8 +317,9 @@ func cellStyle(cluster string, selected, underline bool, kind highlight.Kind, wh
 }
 
 // cursorCell returns the text-area cell of the cursor, ok false when it is
-// not on one of the rows shown.
-func cursorCell(m Model, rows []visRow) (x, y int, ok bool) {
+// not on one of the rows shown. With soft wrap a cursor at or past the text
+// width is placed on its row's last cell.
+func cursorCell(l Layout, m Model, rows []visRow) (x, y int, ok bool) {
 	ed := m.Ed
 	cur := ed.Cursor
 	found := -1
@@ -336,13 +337,17 @@ func cursorCell(m Model, rows []visRow) (x, y int, ok bool) {
 	}
 	line := ed.Buf.Line(cur.Line)
 	if m.SoftWrap {
-		return buffer.ColToDisplayFrom(line, row.from, cur.Col, ed.TabWidth), found, true
+		// at the end of a full row, or after a blank hanging past the
+		// width, the cursor stays on the row's last cell
+		x := buffer.ColToDisplayFrom(line, row.from, cur.Col, ed.TabWidth)
+		return min(x, max(wrapWidth(l, m)-1, 0)), found, true
 	}
 	return buffer.ColToDisplay(line, cur.Col, ed.TabWidth) - ed.LeftCol, found, true
 }
 
-func placeCursor(s tcell.Screen, r Rect, m Model, rows []visRow) {
-	x, y, ok := cursorCell(m, rows)
+func placeCursor(s tcell.Screen, l Layout, m Model, rows []visRow) {
+	r := l.Text
+	x, y, ok := cursorCell(l, m, rows)
 	if ok && x >= 0 && x < r.W && y >= 0 && y < r.H {
 		s.ShowCursor(r.X+x, r.Y+y)
 	}

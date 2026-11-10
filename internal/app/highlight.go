@@ -65,17 +65,20 @@ type tokenised struct {
 // Text up to openSyncLimit is tokenised at once. A running job keeps the
 // tab busy; its result is dropped because it is for the old highlighter.
 func (a *App) attachHighlighter(t *Tab) {
-	text := t.Ed.Buf.String()
 	t.hl = tabHighlight{busy: t.hl.busy}
-	if len(text) > highlightLimit {
+	if t.tooBig() {
 		a.SetStatus("Highlighting off (file over 5 MB)")
 		return
 	}
 	t.hl.h = highlight.New(t.Ed.Path, t.Ed.Buf.Line(0))
-	if t.hl.h.Enabled() && len(text) <= openSyncLimit {
-		t.install(t.hl.h.Tokenise(text), t.Ed.Gen())
+	if t.hl.h.Enabled() && textSize(t.Ed.Buf, openSyncLimit) <= openSyncLimit {
+		t.install(t.hl.h.Tokenise(t.Ed.Buf.String()), t.Ed.Gen())
 	}
 }
+
+// tooBig reports whether t's text is over highlightLimit. Nothing is then
+// tokenised; spans already installed stay, clamped to each line.
+func (t *Tab) tooBig() bool { return textSize(t.Ed.Buf, highlightLimit) > highlightLimit }
 
 func (t *Tab) install(lines [][]highlight.Span, gen uint64) {
 	t.hl.h.Set(lines)
@@ -88,9 +91,10 @@ func (t *Tab) stale() bool {
 }
 
 // refreshHighlight brings t's spans up to date before a draw when its text
-// is small, and otherwise makes sure an idle check is scheduled.
+// is small, and otherwise makes sure an idle check is scheduled. Text over
+// highlightLimit is never tokenised.
 func (a *App) refreshHighlight(t *Tab) {
-	if !t.stale() {
+	if !t.stale() || t.tooBig() {
 		return
 	}
 	if textSize(t.Ed.Buf, syncLimit) <= syncLimit {
@@ -126,7 +130,7 @@ func (a *App) scheduleIdle(d time.Duration) {
 func (a *App) onIdle() {
 	a.hl.waiting = false
 	t := a.Active()
-	if !t.stale() || t.hl.busy {
+	if !t.stale() || t.hl.busy || t.tooBig() {
 		return
 	}
 	if wait := idleDelay - a.now().Sub(a.hl.lastInput); wait > 0 {

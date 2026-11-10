@@ -39,6 +39,10 @@ type Span struct {
 // plainName is the language reported when no lexer applies.
 const plainName = "Plain text"
 
+// plainLexer is the name of chroma's plain-text lexer (matched for *.txt),
+// which counts as no lexer.
+const plainLexer = "plaintext"
+
 // Highlighter holds a language's lexer and the spans last installed for a
 // document. A nil *Highlighter, or one without a lexer, is plain text.
 type Highlighter struct {
@@ -57,8 +61,8 @@ var shebangLexers = map[string]string{
 }
 
 // New picks a lexer by file name, else by chroma's analysis of the first
-// line, else by the interpreter named in a "#!" first line. Without one the
-// highlighter is plain text.
+// line, else by the interpreter named in a "#!" first line. Without one, or
+// with chroma's plaintext lexer, the highlighter is plain text.
 func New(filename, firstLine string) *Highlighter {
 	var l chroma.Lexer
 	if filename != "" {
@@ -72,7 +76,7 @@ func New(filename, firstLine string) *Highlighter {
 			l = lexers.Get(name)
 		}
 	}
-	if l == nil {
+	if l == nil || l.Config().Name == plainLexer {
 		return &Highlighter{}
 	}
 	return &Highlighter{lexer: chroma.Coalesce(l)}

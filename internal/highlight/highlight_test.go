@@ -20,6 +20,7 @@ func TestDetect(t *testing.T) {
 		{"run", "#!/usr/bin/env node", "JavaScript", true},
 		{"run", "#!/bin/zsh -e", "Bash", true},
 		{"notes", "hello", "Plain text", false},
+		{"notes.txt", "", "Plain text", false}, // chroma's plaintext lexer counts as none
 		{"", "", "Plain text", false},
 	}
 	for _, tc := range cases {
