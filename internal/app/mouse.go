@@ -160,10 +160,11 @@ func (a *App) countClick(x, y int) int {
 }
 
 // mouseDrag continues the drag the press started. Dragging text on or above
-// the text area's first row scrolls up one line per event while there is
-// text above; on or below its last row it scrolls down while there is text
-// below. (tcell clamps coordinates to the screen, so with the text area at
-// the top the first row is as far up as the pointer can report.)
+// the text area's first row scrolls up one visual row per event while there
+// is text above; on or below its last row it scrolls down while there is
+// text below, counted in visual rows. (tcell clamps coordinates to the
+// screen, so with the text area at the top the first row is as far up as the
+// pointer can report.)
 func (a *App) mouseDrag(l ui.Layout, m ui.Model, x, y int) {
 	switch a.mouse.drag {
 	case dragScroll:
@@ -177,7 +178,7 @@ func (a *App) mouseDrag(l ui.Layout, m ui.Model, x, y int) {
 		switch {
 		case y <= r.Y && (ed.TopLine > 0 || ed.TopSub > 0):
 			ed.ScrollBy(-1)
-		case y >= r.Y+r.H-1 && ed.TopLine+r.H < ed.Buf.LineCount():
+		case y >= r.Y+r.H-1 && ui.MoreBelow(l, m):
 			ed.ScrollBy(1)
 		}
 		cx := min(max(x, r.X), r.X+r.W-1)

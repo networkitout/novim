@@ -5,6 +5,7 @@ import (
 
 	"novim/internal/buffer"
 	"novim/internal/editor"
+	"novim/internal/highlight"
 	"novim/internal/search"
 )
 
@@ -36,7 +37,11 @@ type Model struct {
 	ActiveTab    int            // index in Tabs of the active tab
 	Menu         MenuView       // the menu bar; it is shown when it has titles
 	Help         *HelpView      // the help screen, nil when closed; it hides everything else
-	// fields added by later tasks: Spans, ShowWhitespace
+	// Spans returns the syntax spans of a line clamped to lineLen; nil
+	// draws everything plain.
+	Spans          func(line, lineLen int) []highlight.Span
+	ShowWhitespace bool // draw spaces as · and tabs as →
+	SoftWrap       bool // wrap lines at the text area's width
 }
 
 // gutterWidth is the width of " 12 │ ": a leading space, the right-aligned
@@ -138,8 +143,10 @@ func (r Rect) contains(x, y int) bool {
 
 // Hit reports what is at screen cell (x, y). In the text area the position
 // is the grapheme boundary at or before the cell, the end of the line right
-// of its last character, and the end of the buffer below the last line. In
-// the gutter it is the start of the row's line. On the tab bar it is the
+// of its last character (with soft wrap, right of a row that the line
+// continues after, the last position before the break), and the end of the
+// buffer below the last line. In the gutter it is the start of the row's
+// line. Rows are visual rows when soft wrap is on. On the tab bar it is the
 // tab's index; a separator or a scroll indicator is None. The open menu's
 // dropdown lies over everything else.
 func Hit(l Layout, m Model, x, y int) Target {
@@ -147,13 +154,9 @@ func Hit(l Layout, m Model, x, y int) Target {
 	case l.Dropdown.contains(x, y):
 		return dropdownHit(l.Dropdown, m.Menu, y)
 	case m.Ed != nil && l.Text.contains(x, y):
-		return Target{Region: InText, Pos: textPos(l.Text, m, x, y)}
+		return Target{Region: InText, Pos: textPos(l, m, x, y)}
 	case m.Ed != nil && l.Gutter.contains(x, y):
-		p := m.Ed.Buf.End()
-		if li := m.Ed.TopLine + y - l.Gutter.Y; li < m.Ed.Buf.LineCount() {
-			p = buffer.Pos{Line: li}
-		}
-		return Target{Region: InGutter, Pos: p}
+		return Target{Region: InGutter, Pos: gutterPos(l, m, y)}
 	case l.Scroll.contains(x, y):
 		return Target{Region: InScroll}
 	case l.Tabs.contains(x, y):
@@ -168,17 +171,6 @@ func Hit(l Layout, m Model, x, y int) Target {
 		return Target{Region: InStatus}
 	}
 	return Target{Region: None}
-}
-
-// textPos maps a cell of the text area r to a buffer position.
-func textPos(r Rect, m Model, x, y int) buffer.Pos {
-	ed := m.Ed
-	li := ed.TopLine + y - r.Y
-	if li >= ed.Buf.LineCount() {
-		return ed.Buf.End()
-	}
-	line := ed.Buf.Line(li)
-	return buffer.Pos{Line: li, Col: buffer.DisplayToCol(line, x-r.X+ed.LeftCol, ed.TabWidth)}
 }
 
 // scrollRange returns the number of rows the scrollbar represents and the

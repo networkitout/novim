@@ -55,6 +55,7 @@ type App struct {
 	search searchState  // the remembered query and options, shared by all tabs
 	menu   menuState    // the open menu, if any
 	help   *ui.HelpView // the help screen, nil when closed; it hides everything
+	hl     hlScheduler  // background syntax highlighting
 
 	// Seams for tests.
 	now  func() time.Time
@@ -78,6 +79,7 @@ func New(s tcell.Screen, o Options) *App {
 		statusDelay: statusDuration,
 		now:         time.Now,
 		save:        fileio.Save,
+		hl:          newScheduler(),
 	}
 	a.NewTab()
 	return a
@@ -108,16 +110,22 @@ func (a *App) currentStatus() string {
 func (a *App) model() ui.Model {
 	t := a.Active()
 	m := ui.Model{
-		Ed:           t.Ed,
-		Name:         t.Name(),
-		LineNumbers:  a.opts.Config.LineNumbers,
-		Status:       a.currentStatus(),
-		Note:         t.StatusNote,
-		CurrentMatch: -1,
-		Tabs:         a.tabViews(),
-		ActiveTab:    a.active,
-		Menu:         a.menuView(),
-		Help:         a.help,
+		Ed:             t.Ed,
+		Name:           t.Name(),
+		LineNumbers:    a.opts.Config.LineNumbers,
+		Status:         a.currentStatus(),
+		Note:           t.StatusNote,
+		Language:       t.hl.h.Language(),
+		CurrentMatch:   -1,
+		Tabs:           a.tabViews(),
+		ActiveTab:      a.active,
+		Menu:           a.menuView(),
+		Help:           a.help,
+		ShowWhitespace: a.opts.Config.ShowWhitespace,
+		SoftWrap:       a.opts.Config.SoftWrap,
+	}
+	if t.hl.h.Enabled() {
+		m.Spans = t.hl.h.Line
 	}
 	switch {
 	case a.dialog != nil:
@@ -139,12 +147,18 @@ func (a *App) layout() (ui.Layout, ui.Model) {
 	return ui.Compute(w, h, m), m
 }
 
-// Draw redraws the screen. Unless the view was scrolled by the wheel or the
-// scrollbar since the last key or click, it first scrolls the active buffer
-// so the cursor is visible.
+// Draw redraws the screen. It brings a small buffer's syntax spans up to
+// date and sets the wrap width from the layout. Unless the view was scrolled
+// by the wheel or the scrollbar since the last key or click, it first
+// scrolls the active buffer so the cursor is visible.
 func (a *App) Draw() {
+	a.refreshHighlight(a.Active())
 	l, m := a.layout()
 	m.Ed.PageRows = l.Text.H
+	m.Ed.WrapWidth = 0
+	if m.SoftWrap {
+		m.Ed.WrapWidth, m.Ed.LeftCol = l.Text.W, 0
+	}
 	if a.follow {
 		m.Ed.EnsureVisible(l.Text.H, l.Text.W)
 	}
@@ -169,12 +183,23 @@ func (a *App) Run() error {
 
 // HandleEvent processes one event and reports whether the editor should
 // quit. Keys between the start and end of a bracketed paste are pasted text,
-// never commands.
+// never commands. Interrupts carry the highlighter's idle checks and
+// results.
 func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 	if _, isKey := ev.(*tcell.EventKey); isKey && a.paste.stale(a.now()) {
 		a.endPaste()
 	}
+	if _, ok := ev.(*tcell.EventInterrupt); !ok {
+		a.hl.lastInput = a.now()
+	}
 	switch ev := ev.(type) {
+	case *tcell.EventInterrupt:
+		switch d := ev.Data().(type) {
+		case idleEvent:
+			a.onIdle()
+		case *tokenised:
+			a.onTokenised(d)
+		}
 	case *tcell.EventPaste:
 		a.handlePaste(ev)
 	case *tcell.EventKey:

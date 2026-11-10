@@ -2,7 +2,6 @@ package ui
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -42,8 +41,9 @@ func Draw(s tcell.Screen, m Model) Layout {
 	if m.Ed != nil {
 		drawMenuBar(s, l.Menu, m.Menu)
 		drawTabs(s, l.Tabs, m)
-		drawGutter(s, l.Gutter, m)
-		drawText(s, l.Text, m)
+		rows := textRows(l, m)
+		drawGutter(s, l.Gutter, rows)
+		drawText(s, l.Text, m, rows)
 		drawScrollbar(s, l, m)
 		switch {
 		case m.Dialog != nil:
@@ -53,7 +53,7 @@ func Draw(s tcell.Screen, m Model) Layout {
 		case l.Menu.H > 0 && m.Menu.Open >= 0:
 			// a menu is open: no cursor
 		default:
-			placeCursor(s, l.Text, m)
+			placeCursor(s, l.Text, m, rows)
 		}
 		drawStatus(s, l.Status, m)
 		drawDropdown(s, l.Dropdown, m.Menu)
@@ -96,129 +96,6 @@ func putText(s tcell.Screen, x, y, maxW int, str string, style tcell.Style) int 
 	return used
 }
 
-func drawGutter(s tcell.Screen, r Rect, m Model) {
-	if r.W == 0 {
-		return
-	}
-	digits := r.W - 4
-	for row := 0; row < r.H; row++ {
-		li := m.Ed.TopLine + row
-		if li >= m.Ed.Buf.LineCount() {
-			break
-		}
-		putText(s, r.X, r.Y+row, r.W, fmt.Sprintf(" %*d │ ", digits, li+1), styleGutter)
-	}
-}
-
-func drawText(s tcell.Screen, r Rect, m Model) {
-	from, to, hasSel := m.Ed.Selection()
-	// the first match on or after the first visible line
-	mi := sort.Search(len(m.Matches), func(i int) bool { return m.Matches[i].From.Line >= m.Ed.TopLine })
-	var marks []span
-	for row := 0; row < r.H; row++ {
-		li := m.Ed.TopLine + row
-		if li >= m.Ed.Buf.LineCount() {
-			break
-		}
-		line := m.Ed.Buf.Line(li)
-		sel := span{}
-		if hasSel {
-			sel = lineSpan(li, len(line), from, to)
-		}
-		marks = marks[:0]
-		for ; mi < len(m.Matches) && m.Matches[mi].From.Line == li; mi++ {
-			if mi != m.CurrentMatch {
-				marks = append(marks, span{m.Matches[mi].From.Col, m.Matches[mi].To.Col})
-			}
-		}
-		drawLine(s, r.X, r.Y+row, r.W, line, m.Ed.LeftCol, m.Ed.TabWidth, sel, marks)
-	}
-}
-
-// span is the selected byte range [from, to) of one line; to == len(line)+1
-// means the line break is selected too. An empty span selects nothing.
-type span struct{ from, to int }
-
-func (sp span) has(col int) bool { return col >= sp.from && col < sp.to }
-
-// lineSpan is the part of the selection from..to that lies on line li, whose
-// length is n.
-func lineSpan(li, n int, from, to buffer.Pos) span {
-	if li < from.Line || li > to.Line {
-		return span{}
-	}
-	sp := span{0, n + 1}
-	if li == from.Line {
-		sp.from = from.Col
-	}
-	if li == to.Line {
-		sp.to = to.Col
-	}
-	return sp
-}
-
-// marked reports whether col lies in one of the spans.
-func marked(marks []span, col int) bool {
-	for _, sp := range marks {
-		if sp.has(col) {
-			return true
-		}
-	}
-	return false
-}
-
-// drawLine draws the part of line visible from display column left in a
-// row of width cells starting at screen column x0. Tabs are expanded; a
-// cluster cut by either edge is left blank; zero-width clusters take no cell.
-// Selected clusters, and a selected line break, are drawn in reverse video;
-// clusters inside one of the marks are underlined.
-func drawLine(s tcell.Screen, x0, y, width int, line string, left, tabWidth int, sel span, marks []span) {
-	col := 0 // display column of the current cluster
-	for c := 0; c < len(line); {
-		n := buffer.NextCol(line, c)
-		cluster := line[c:n]
-		selected := sel.has(c)
-		underline := marked(marks, c)
-		c = n
-		cw := buffer.CellWidth(cluster, col, tabWidth)
-		g, style := "", styleText
-		if cluster != "\t" {
-			g, style = glyph(cluster)
-		}
-		if selected {
-			style = style.Reverse(true)
-		}
-		if underline {
-			style = style.Underline(true)
-		}
-		start := col
-		col += cw
-		if cw == 0 || col <= left {
-			continue
-		}
-		if start-left >= width {
-			return
-		}
-		if cluster == "\t" {
-			// a tab shows its visible part as blanks, reversed when selected
-			// and underlined when marked
-			if selected || underline {
-				for x := max(start, left); x < min(col, left+width); x++ {
-					s.Put(x0+x-left, y, " ", style)
-				}
-			}
-			continue
-		}
-		if start < left || start-left+cw > width {
-			continue // cut by the left or right edge: not drawn
-		}
-		s.Put(x0+start-left, y, g, style)
-	}
-	if sel.has(len(line)) && col >= left && col-left < width {
-		s.Put(x0+col-left, y, " ", styleText.Reverse(true))
-	}
-}
-
 // drawScrollbar draws the track and the thumb in the scroll column.
 func drawScrollbar(s tcell.Screen, l Layout, m Model) {
 	r := l.Scroll
@@ -232,15 +109,6 @@ func drawScrollbar(s tcell.Screen, l Layout, m Model) {
 			g = glyphThumb
 		}
 		s.Put(r.X, r.Y+row, g, styleScroll)
-	}
-}
-
-func placeCursor(s tcell.Screen, r Rect, m Model) {
-	ed := m.Ed
-	x := buffer.ColToDisplay(ed.Buf.Line(ed.Cursor.Line), ed.Cursor.Col, ed.TabWidth) - ed.LeftCol
-	y := ed.Cursor.Line - ed.TopLine
-	if x >= 0 && x < r.W && y >= 0 && y < r.H {
-		s.ShowCursor(r.X+x, r.Y+y)
 	}
 }
 

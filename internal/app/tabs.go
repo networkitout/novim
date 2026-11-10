@@ -26,6 +26,7 @@ type Tab struct {
 	NotUTF8 bool
 	// untitled numbers an unnamed tab: 1 is "untitled", n is "untitled n".
 	untitled int
+	hl       tabHighlight // syntax highlighting; the zero value is plain text
 }
 
 // Name is the base name of the tab's path or, for an unnamed tab,
@@ -41,7 +42,7 @@ func (t *Tab) Name() string {
 }
 
 // newEditor returns an editor for text with the configured indentation.
-// Soft wrap stays off until Task 13 regardless of the config.
+// Draw sets its wrap width.
 func (a *App) newEditor(text string) *editor.Editor {
 	ed := editor.New(text)
 	ed.TabWidth = a.opts.Config.TabWidth
@@ -222,8 +223,10 @@ func (a *App) editorFor(f fileio.File) *editor.Editor {
 	return ed
 }
 
-// loaded records on t the state of the file f it was just loaded from.
+// loaded records on t the state of the file f it was just loaded from and
+// gives it a highlighter.
 func (a *App) loaded(t *Tab, f fileio.File) {
+	a.attachHighlighter(t)
 	t.Stamp = f.Stamp
 	t.NotUTF8 = f.NotUTF8
 	t.StatusNote = ""

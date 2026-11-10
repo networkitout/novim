@@ -69,6 +69,7 @@ func (e *Editor) apply(from, to buffer.Pos, text string, after buffer.Pos) {
 		CursorBefore: e.Cursor,
 		CursorAfter:  after,
 	})
+	e.gen++
 }
 
 // replace swaps [from,to) for text as one edit, leaving the cursor after the
@@ -442,6 +443,7 @@ func (e *Editor) Redo() bool {
 }
 
 func (e *Editor) afterHistory(p buffer.Pos) {
+	e.gen++
 	e.Cursor = e.boundaryPos(p)
 	e.HasSel = false
 	e.desired = -1

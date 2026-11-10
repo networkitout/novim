@@ -52,7 +52,8 @@ func (a *App) checkDisk(t *Tab, write, cancel func()) {
 // write saves t's text to path and reports whether it succeeded, showing
 // the outcome in the status bar. On success path becomes t's file: its
 // stamp is updated, the buffer is unmodified and, after a Save as or for a
-// read-only tab, the read-only state is checked again.
+// read-only tab, the read-only state is checked again and the language is
+// detected again.
 func (a *App) write(t *Tab, path string) bool {
 	ed := t.Ed
 	name := filepath.Base(path)
@@ -72,7 +73,7 @@ func (a *App) write(t *Tab, path string) bool {
 		if ed.ReadOnly {
 			t.StatusNote = "read-only"
 		}
-		// Task 13 re-detects the language here.
+		a.attachHighlighter(t)
 	}
 	t.Stamp = st
 	ed.MarkSaved()

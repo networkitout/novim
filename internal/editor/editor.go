@@ -55,7 +55,13 @@ type Editor struct {
 	desired int // remembered display column for vertical moves; -1 when unset
 
 	lastTyped time.Time // when InsertText last ran, for undo grouping
+
+	gen uint64 // counts changes to the buffer's text
 }
+
+// Gen is a counter that every change to the buffer's text, undo and redo
+// included, increments. Equal values mean unchanged text.
+func (e *Editor) Gen() uint64 { return e.gen }
 
 // New returns an editor holding text, which uses "\n" line endings.
 func New(text string) *Editor {

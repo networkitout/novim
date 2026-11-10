@@ -233,6 +233,7 @@ func TestScrollFollowsCursor(t *testing.T) {
 	}
 	p := writeFile(t, "a.txt", sb.String())
 	a, s := newTestApp(t, 12, 5) // the menu bar, 3 text rows, gutter 6, 6 text columns
+	a.opts.Config.SoftWrap = false
 	mustOpen(t, a, p)
 	l, _ := a.layout()
 	last := l.Text.Y + 2                             // the last text row
@@ -509,6 +510,7 @@ func TestExecCoversEveryCommand(t *testing.T) {
 func TestWrapStaysOff(t *testing.T) {
 	p := writeFile(t, "a.txt", strings.Repeat("x", 100)+"\n")
 	a, _ := newTestApp(t, 40, 6)
+	a.opts.Config.SoftWrap = false
 	mustOpen(t, a, p)
 	if a.Active().Ed.WrapWidth != 0 {
 		t.Errorf("WrapWidth = %d", a.Active().Ed.WrapWidth)
