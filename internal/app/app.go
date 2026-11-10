@@ -3,9 +3,6 @@
 package app
 
 import (
-	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -112,6 +109,8 @@ func (a *App) model() ui.Model {
 		Status:       a.currentStatus(),
 		Note:         t.StatusNote,
 		CurrentMatch: -1,
+		Tabs:         a.tabViews(),
+		ActiveTab:    a.active,
 	}
 	switch {
 	case a.dialog != nil:
@@ -299,88 +298,13 @@ func (a *App) Exec(cmd keymap.Command) {
 		a.searchStep(1)
 	case "search.prev":
 		a.searchStep(-1)
-	case "view.linenumbers", "view.softwrap", "view.whitespace",
-		"help.keys", "help.about", "menu.open",
-		"tab.next", "tab.prev", "tab.1", "tab.2", "tab.3", "tab.4", "tab.5",
+	case "tab.next", "tab.prev", "tab.1", "tab.2", "tab.3", "tab.4", "tab.5",
 		"tab.6", "tab.7", "tab.8", "tab.9":
+		a.switchTab(cmd)
+	case "view.linenumbers", "view.softwrap", "view.whitespace",
+		"help.keys", "help.about", "menu.open":
 		a.SetStatus("Not available yet")
 	default:
 		a.SetStatus("Unknown command: " + string(cmd))
 	}
-}
-
-// saveActive saves the active tab to its file, then runs done when not nil.
-// An unnamed or read-only tab opens Save as instead; a tab that is not
-// UTF-8 is never saved. When the file changed on disk since it was loaded or
-// saved, the user is asked first.
-func (a *App) saveActive(done func()) {
-	t := a.Active()
-	switch {
-	case t.NotUTF8:
-		a.SetStatus(notUTF8Status(t))
-		return
-	case t.Ed.Path == "" || t.Ed.ReadOnly:
-		a.saveAs(done)
-		return
-	}
-	a.checkDisk(t, func() {
-		if a.write(t, t.Ed.Path) && done != nil {
-			done()
-		}
-	}, nil)
-}
-
-// checkDisk runs write unless t's file exists and changed on disk since it
-// was loaded or saved. Then it asks whether to overwrite the file (write),
-// reload it (which also closes any prompt) or cancel (running cancel when
-// not nil). A file that no longer exists is simply written again.
-func (a *App) checkDisk(t *Tab, write, cancel func()) {
-	path := t.Ed.Path
-	if _, err := os.Stat(path); err != nil || !fileio.Changed(path, t.Stamp) {
-		write()
-		return
-	}
-	a.ask(t.Name()+" changed on disk.", []string{btnOverwrite, btnReload, btnCancel}, map[string]func(){
-		btnOverwrite: write,
-		btnReload: func() {
-			a.closePrompt()
-			a.reload(t)
-		},
-		btnCancel: cancel,
-	})
-}
-
-// write saves t's text to path and reports whether it succeeded, showing
-// the outcome in the status bar. On success path becomes t's file: its
-// stamp is updated, the buffer is unmodified and, after a Save as or for a
-// read-only tab, the read-only state is checked again.
-func (a *App) write(t *Tab, path string) bool {
-	ed := t.Ed
-	name := filepath.Base(path)
-	st, inPlace, err := a.save(path, ed.Text())
-	switch {
-	case errors.Is(err, fileio.ErrDamaged):
-		a.SetStatus("Save failed — " + name + " on disk may be incomplete, save again: " + err.Error())
-		return false
-	case err != nil:
-		a.SetStatus("Save failed: " + err.Error())
-		return false
-	}
-	if path != ed.Path || ed.ReadOnly {
-		ed.Path = path
-		ed.ReadOnly = !writable(path)
-		t.StatusNote = ""
-		if ed.ReadOnly {
-			t.StatusNote = "read-only"
-		}
-		// Task 13 re-detects the language here.
-	}
-	t.Stamp = st
-	ed.MarkSaved()
-	if inPlace {
-		a.SetStatus("Saved " + name + " (written in place)")
-	} else {
-		a.SetStatus("Saved " + name)
-	}
-	return true
 }

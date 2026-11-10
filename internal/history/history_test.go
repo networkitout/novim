@@ -137,3 +137,20 @@ func TestReplaceEdit(t *testing.T) {
 
 // P builds a buffer.Pos.
 func P(line, col int) buffer.Pos { return buffer.Pos{Line: line, Col: col} }
+
+func TestMarkUnsaved(t *testing.T) {
+	b := buffer.FromString("text")
+	h := New(b)
+	h.MarkUnsaved()
+	if !h.Modified() {
+		t.Fatal("MarkUnsaved: not modified")
+	}
+	h.Undo()
+	if !h.Modified() {
+		t.Error("undo reached the save point")
+	}
+	h.MarkSaved()
+	if h.Modified() {
+		t.Error("MarkSaved: still modified")
+	}
+}

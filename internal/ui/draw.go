@@ -34,6 +34,7 @@ func Draw(s tcell.Screen, m Model) Layout {
 	s.Clear()
 	s.HideCursor()
 	if m.Ed != nil {
+		drawTabs(s, l.Tabs, m)
 		drawGutter(s, l.Gutter, m)
 		drawText(s, l.Text, m)
 		drawScrollbar(s, l, m)

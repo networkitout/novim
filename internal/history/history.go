@@ -103,3 +103,11 @@ func (h *History) MarkSaved() {
 
 // Modified reports whether the buffer differs from the save point.
 func (h *History) Modified() bool { return h.saved != len(h.undo) }
+
+// MarkUnsaved makes the current state differ from the save point and no
+// undo or redo reach it again, so the buffer counts as modified until the
+// next MarkSaved.
+func (h *History) MarkUnsaved() {
+	h.Seal()
+	h.saved = -1
+}

@@ -587,3 +587,29 @@ func TestSaveFallbackThenInPlaceFailureIsDamaged(t *testing.T) {
 	}
 	noTemps(t, dir)
 }
+
+func TestFromBytesMatchesLoad(t *testing.T) {
+	for _, content := range []string{
+		"",
+		"\n",
+		"one\ntwo\n",
+		"one\ntwo",
+		"a\r\nb\r\n",
+		"a\r\nb",
+		"a\r\nb\n",
+		"bad \xff byte\n",
+		"nul\x00\n",
+	} {
+		p := filepath.Join(t.TempDir(), "f")
+		write(t, p, []byte(content), 0o644)
+		want, err := Load(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := FromBytes([]byte(content))
+		if got.Text != want.Text || got.CRLF != want.CRLF || got.FinalNewline != want.FinalNewline ||
+			got.NotUTF8 != want.NotUTF8 || got.ReadOnly != want.ReadOnly {
+			t.Errorf("%q: FromBytes = %+v, Load = %+v", content, got, want)
+		}
+	}
+}

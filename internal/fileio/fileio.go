@@ -34,7 +34,7 @@ type Stamp struct {
 	Size    int64
 }
 
-// File is the result of Load.
+// File is the result of Load and FromBytes.
 type File struct {
 	Text         string // "\n" line endings, final newline removed
 	CRLF         bool
@@ -75,16 +75,22 @@ func Load(path string) (File, error) {
 		return File{}, ErrTooLarge
 	}
 
-	f := File{
-		Stamp:        Stamp{ModTime: fi.ModTime(), Size: fi.Size()},
-		FinalNewline: true, // an empty file counts as ending in a newline
-	}
+	f := FromBytes(data)
+	f.Stamp = Stamp{ModTime: fi.ModTime(), Size: fi.Size()}
 	if w, werr := os.OpenFile(path, os.O_WRONLY, 0); werr != nil {
 		f.ReadOnly = true
 	} else {
 		w.Close()
 	}
+	return f, nil
+}
 
+// FromBytes classifies the content of a file as Load does: the line endings
+// (CRLF only when every line ends in CR LF), the final newline, and whether
+// it is UTF-8. Text that is not UTF-8, or holds a NUL byte, has its invalid
+// bytes replaced and is NotUTF8 and ReadOnly.
+func FromBytes(data []byte) File {
+	f := File{FinalNewline: true} // empty content counts as ending in a newline
 	if len(data) > 0 {
 		f.FinalNewline = data[len(data)-1] == '\n'
 		crlf := bytes.Count(data, []byte("\r\n"))
@@ -106,7 +112,7 @@ func Load(path string) (File, error) {
 	} else {
 		f.Text = string(data)
 	}
-	return f, nil
+	return f
 }
 
 // Save writes content (which already carries its final line endings) to

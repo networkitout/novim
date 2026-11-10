@@ -60,7 +60,6 @@ func TestTypeAndSave(t *testing.T) {
 
 func TestZWJSequenceTyped(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	for _, r := range []rune{0x1F468, 0x200D, 0x1F469} {
 		a.HandleEvent(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
 		a.Draw()
@@ -175,7 +174,6 @@ func TestEditingKeys(t *testing.T) {
 
 func TestQuit(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	if a.HandleEvent(ui.ParseKey("Right")) {
 		t.Error("Right quit")
 	}
@@ -186,7 +184,6 @@ func TestQuit(t *testing.T) {
 
 func TestRunReturnsOnQuit(t *testing.T) {
 	a, s := newTestApp(t, 40, 6)
-	a.NewTab()
 	s.InjectKey(tcell.KeyRune, 'x', tcell.ModNone)
 	s.InjectKey(tcell.KeyCtrlQ, 0, tcell.ModCtrl)
 	s.InjectKey(tcell.KeyRune, 'd', tcell.ModNone) // Don't save
@@ -351,7 +348,6 @@ func TestNotUTF8(t *testing.T) {
 
 func TestUnnamedSave(t *testing.T) {
 	a, s := newTestApp(t, 60, 6)
-	a.NewTab()
 	typeText(a, "x")
 	press(a, "Ctrl+S")
 	if a.prompt == nil || a.prompt.label != "Save as" {
@@ -436,7 +432,6 @@ func TestSaveInPlaceMessage(t *testing.T) {
 
 func TestStatusExpires(t *testing.T) {
 	a, s := newTestApp(t, 40, 6)
-	a.NewTab()
 	base := time.Now()
 	now := base
 	a.now = func() time.Time { return now }
@@ -455,7 +450,6 @@ func TestStatusExpires(t *testing.T) {
 
 func TestStatusExpiryPostsWakeup(t *testing.T) {
 	a, s := newTestApp(t, 40, 6)
-	a.NewTab()
 	a.statusDelay = 50 * time.Millisecond
 	a.SetStatus("short-lived")
 	a.Draw()
@@ -507,7 +501,6 @@ func TestExecCoversEveryCommand(t *testing.T) {
 		}
 	}
 	a, s := newTestApp(t, 40, 6)
-	a.NewTab()
 	press(a, "F1")
 	if !strings.HasPrefix(statusRow(s), "Not available yet") {
 		t.Errorf("status = %q", statusRow(s))

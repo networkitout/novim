@@ -40,7 +40,6 @@ func gutterW(a *App) int {
 func textApp(t *testing.T, w, h int, text string) (*App, tcell.SimulationScreen) {
 	t.Helper()
 	a, s := newTestApp(t, w, h)
-	a.NewTab()
 	a.Active().Ed.Paste(text)
 	a.Active().Ed.SetCursor(buffer.Pos{}, false)
 	a.Draw()
@@ -319,7 +318,6 @@ func TestDragFromStatusBarDoesNothing(t *testing.T) {
 
 func TestCutPasteUndoRedo(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	ed := a.Active().Ed
 	typeText(a, "hello")
 	press(a, "Ctrl+A", "Ctrl+X")
@@ -345,7 +343,6 @@ func TestCutPasteUndoRedo(t *testing.T) {
 
 func TestCtrlShiftZRedoes(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	typeText(a, "abc")
 	press(a, "Ctrl+Z")
 	if got := a.Active().Ed.Buf.String(); got != "" {
@@ -371,7 +368,6 @@ func TestCopyWithoutSelectionCopiesLine(t *testing.T) {
 
 func TestBracketedPaste(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	ed := a.Active().Ed
 	typeText(a, "    ")
 	a.HandleEvent(tcell.NewEventPaste(true))
@@ -418,7 +414,6 @@ func TestBracketedPasteKeysAreData(t *testing.T) {
 
 func TestBracketedPasteCRLF(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	typeText(a, "  ")
 	a.HandleEvent(tcell.NewEventPaste(true))
 	a.HandleEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
@@ -434,7 +429,6 @@ func TestBracketedPasteCRLF(t *testing.T) {
 // bytes "A\nB": a bare LF (0x0a) arrives as KeyCtrlJ, rune 'j', ModCtrl.
 func TestBracketedPasteLF(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	for _, ev := range []tcell.Event{
 		tcell.NewEventPaste(true),
 		tcell.NewEventKey(tcell.KeyRune, 'A', tcell.ModNone),
@@ -453,7 +447,6 @@ func TestBracketedPasteLF(t *testing.T) {
 
 func TestEmptyPasteDoesNothing(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	ed := a.Active().Ed
 	typeText(a, "hello")
 	press(a, "Ctrl+A", "Ctrl+V") // the clipboard is empty
@@ -474,7 +467,6 @@ func TestEmptyPasteDoesNothing(t *testing.T) {
 
 func TestUnterminatedPasteTimesOut(t *testing.T) {
 	a, _ := newTestApp(t, 40, 6)
-	a.NewTab()
 	ed := a.Active().Ed
 	now := fakeClock(a)
 	a.HandleEvent(tcell.NewEventPaste(true))
@@ -516,7 +508,6 @@ func TestSelectAllEscClears(t *testing.T) {
 
 func TestRunPaste(t *testing.T) {
 	a, s := newTestApp(t, 40, 6)
-	a.NewTab()
 	for _, ev := range []tcell.Event{
 		tcell.NewEventPaste(true),
 		tcell.NewEventKey(tcell.KeyRune, 'a', tcell.ModNone),

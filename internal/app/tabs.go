@@ -3,11 +3,14 @@ package app
 import (
 	"io/fs"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"novim/internal/buffer"
 	"novim/internal/editor"
 	"novim/internal/fileio"
+	"novim/internal/keymap"
+	"novim/internal/ui"
 )
 
 // indentScanLines is how many leading lines are checked for tab indentation.
@@ -21,14 +24,20 @@ type Tab struct {
 	// NotUTF8 marks a file that is not UTF-8: its text has replacement
 	// characters where the original bytes were, so it is never saved.
 	NotUTF8 bool
+	// untitled numbers an unnamed tab: 1 is "untitled", n is "untitled n".
+	untitled int
 }
 
-// Name is the base name of the tab's path, or "untitled".
+// Name is the base name of the tab's path or, for an unnamed tab,
+// "untitled" or "untitled n".
 func (t *Tab) Name() string {
-	if t.Ed.Path == "" {
+	switch {
+	case t.Ed.Path != "":
+		return filepath.Base(t.Ed.Path)
+	case t.untitled <= 1:
 		return "untitled"
 	}
-	return filepath.Base(t.Ed.Path)
+	return "untitled " + strconv.Itoa(t.untitled)
 }
 
 // newEditor returns an editor for text with the configured indentation.
@@ -45,9 +54,108 @@ func (a *App) addTab(t *Tab) {
 	a.active = len(a.tabs) - 1
 }
 
+// placeTab activates t in place of the active tab when that one is
+// pristine, else as a new tab. An unnamed t is numbered once placed.
+func (a *App) placeTab(t *Tab) {
+	if a.Active().pristine() {
+		a.tabs[a.active] = t
+	} else {
+		a.addTab(t)
+	}
+	if t.Ed.Path == "" {
+		t.untitled = a.nextUntitled(t)
+	}
+}
+
+// nextUntitled is the lowest number, from 1, that no unnamed tab other than
+// self uses.
+func (a *App) nextUntitled(self *Tab) int {
+	used := map[int]bool{}
+	for _, t := range a.tabs {
+		if t != self && t.Ed.Path == "" {
+			used[t.untitled] = true
+		}
+	}
+	n := 1
+	for used[n] {
+		n++
+	}
+	return n
+}
+
 // NewTab adds an empty, unnamed tab and activates it.
 func (a *App) NewTab() {
-	a.addTab(&Tab{Ed: a.newEditor("")})
+	t := &Tab{Ed: a.newEditor("")}
+	t.untitled = a.nextUntitled(nil)
+	a.addTab(t)
+}
+
+// OpenStdin opens data, read from standard input, in an unnamed tab, which
+// replaces an active pristine tab. The data is classified like a loaded
+// file; the tab counts as modified unless data is empty.
+func (a *App) OpenStdin(data []byte) {
+	f := fileio.FromBytes(data)
+	ed := a.editorFor(f)
+	if len(data) > 0 {
+		ed.Hist.MarkUnsaved()
+	}
+	t := &Tab{Ed: ed}
+	a.loaded(t, f)
+	a.placeTab(t)
+}
+
+// ActiveIndex is the index of the active tab.
+func (a *App) ActiveIndex() int { return a.active }
+
+// Activate makes tab i active; an index out of range does nothing. The
+// tab's cursor, selection, scroll position and history are its own, so
+// they come back as they were.
+func (a *App) Activate(i int) {
+	if i < 0 || i >= len(a.tabs) {
+		return
+	}
+	a.active = i
+	a.follow = true
+}
+
+// switchTab runs tab.next, tab.prev (both wrap around) and tab.1 to tab.9
+// (beyond the last tab they do nothing).
+func (a *App) switchTab(cmd keymap.Command) {
+	n := len(a.tabs)
+	switch cmd {
+	case "tab.next":
+		a.Activate((a.active + 1) % n)
+	case "tab.prev":
+		a.Activate((a.active + n - 1) % n)
+	default:
+		if d, err := strconv.Atoi(strings.TrimPrefix(string(cmd), "tab.")); err == nil {
+			a.Activate(d - 1)
+		}
+	}
+}
+
+// tabViews describes the tabs for the tab bar. A tab is shown by its name,
+// or as parentdir/name when another open file has the same base name.
+func (a *App) tabViews() []ui.TabView {
+	count := map[string]int{}
+	for _, t := range a.tabs {
+		if t.Ed.Path != "" {
+			count[t.Name()]++
+		}
+	}
+	views := make([]ui.TabView, len(a.tabs))
+	for i, t := range a.tabs {
+		name := t.Name()
+		if t.Ed.Path != "" && count[name] > 1 {
+			dir := filepath.Dir(t.Ed.Path)
+			if abs, err := filepath.Abs(dir); err == nil {
+				dir = abs
+			}
+			name = filepath.Join(filepath.Base(dir), name)
+		}
+		views[i] = ui.TabView{Name: name, Modified: t.Ed.Modified()}
+	}
+	return views
 }
 
 // Active returns the active tab. There is always one.
@@ -61,9 +169,9 @@ func (t *Tab) pristine() bool {
 }
 
 // Open loads path into a new tab and activates it; a path that is already
-// open activates its tab instead, and an active pristine tab is replaced. line and col are 1-based (col counts
-// display columns); 0 leaves the cursor at the start. A load error is
-// returned for the caller to report.
+// open activates its tab instead, and an active pristine tab is replaced.
+// line and col are 1-based (col counts display columns); 0 leaves the
+// cursor at the start. A load error is returned for the caller to report.
 func (a *App) Open(path string, line, col int) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -85,11 +193,7 @@ func (a *App) Open(path string, line, col int) error {
 	}
 	t := &Tab{Ed: ed}
 	a.loaded(t, f)
-	if a.Active().pristine() {
-		a.tabs[a.active] = t
-	} else {
-		a.addTab(t)
-	}
+	a.placeTab(t)
 	placeCursor(ed, line, col)
 	return nil
 }
@@ -100,15 +204,22 @@ func (a *App) load(path string) (*editor.Editor, fileio.File, error) {
 	if err != nil {
 		return nil, f, err
 	}
-	ed := a.newEditor(f.Text)
+	ed := a.editorFor(f)
 	ed.Path = path
+	return ed, f, nil
+}
+
+// editorFor returns an unnamed editor holding f's text, set up for its line
+// endings, read-only state and indentation.
+func (a *App) editorFor(f fileio.File) *editor.Editor {
+	ed := a.newEditor(f.Text)
 	ed.ReadOnly = f.ReadOnly
 	ed.CRLF = f.CRLF
 	ed.FinalNewline = f.FinalNewline
 	if indentedWithTabs(ed.Buf) {
 		ed.UseSpaces = false
 	}
-	return ed, f, nil
+	return ed
 }
 
 // loaded records on t the state of the file f it was just loaded from.
@@ -144,6 +255,24 @@ func (a *App) reload(t *Tab) {
 	t.Ed = ed
 	a.loaded(t, f)
 	a.follow = true
+}
+
+// closeTab runs the close flow for tab i. An unmodified tab that is not
+// active closes at once, leaving the active tab active; otherwise tab i is
+// activated and closed as by closeActive.
+func (a *App) closeTab(i int) {
+	if i < 0 || i >= len(a.tabs) {
+		return
+	}
+	if i == a.active || a.tabs[i].Ed.Modified() {
+		a.Activate(i)
+		a.closeActive()
+		return
+	}
+	a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
+	if i < a.active {
+		a.active--
+	}
 }
 
 // closeActive closes the active tab, asking first when it has unsaved

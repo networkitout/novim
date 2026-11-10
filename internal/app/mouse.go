@@ -29,9 +29,10 @@ const (
 	dragScroll                 // move the scrollbar thumb
 )
 
-// mouseState tracks the primary button between mouse events.
+// mouseState tracks the primary and middle buttons between mouse events.
 type mouseState struct {
 	down         bool // the primary button was held at the last event
+	middle       bool // the middle button was held at the last event
 	drag         dragMode
 	clicks       int // 1, 2 or 3 for the latest press in the text area
 	lastPress    time.Time
@@ -41,20 +42,35 @@ type mouseState struct {
 // wheelButtons are the wheel bits of a tcell.ButtonMask.
 const wheelButtons = tcell.WheelUp | tcell.WheelDown | tcell.WheelLeft | tcell.WheelRight
 
-// handleMouse handles wheel scrolling and primary-button presses and drags.
-// A press is the primary button appearing, a drag is it staying held, and
-// any other event without it ends the drag. A wheel-only event leaves the
-// drag alone: tcell reports a wheel turn during a drag without the button.
-// While a dialog is open only its buttons respond.
+// handleMouse handles wheel scrolling, primary-button presses and drags, and
+// middle-button presses on the tab bar, which close the tab. A press is the
+// button appearing, a drag is it staying held, and any other event without
+// it ends the drag. A wheel-only event leaves the buttons alone: tcell
+// reports a wheel turn during a drag without the button. While a dialog is
+// open only its buttons respond.
 func (a *App) handleMouse(ev *tcell.EventMouse) {
+	btn := ev.Buttons()
+	wheelOnly := btn&wheelButtons != 0 && btn&^wheelButtons == 0
+	middlePress := false
+	if !wheelOnly {
+		held := btn&tcell.ButtonMiddle != 0
+		middlePress = held && !a.mouse.middle
+		a.mouse.middle = held
+	}
 	if a.dialog != nil {
 		a.dialogMouse(ev)
 		return
 	}
 	x, y := ev.Position()
-	btn := ev.Buttons()
 	l, m := a.layout()
-	if btn&wheelButtons != 0 && btn&^wheelButtons == 0 {
+	if middlePress {
+		if t := ui.Hit(l, m, x, y); t.Region == ui.InTab {
+			a.closePrompt()
+			a.closeTab(t.Index)
+			return
+		}
+	}
+	if wheelOnly {
 		switch ui.Hit(l, m, x, y).Region {
 		case ui.InText, ui.InGutter, ui.InScroll:
 			switch {
@@ -82,8 +98,9 @@ func (a *App) handleMouse(ev *tcell.EventMouse) {
 }
 
 // mousePress places the cursor (extending the selection with Shift), selects
-// a word on a double click and a line on a triple click or in the gutter, or
-// scrolls to the pressed point of the scrollbar.
+// a word on a double click and a line on a triple click or in the gutter,
+// scrolls to the pressed point of the scrollbar, or activates a tab, closing
+// any prompt first.
 func (a *App) mousePress(l ui.Layout, m ui.Model, x, y int, shift bool) {
 	ed := m.Ed
 	t := ui.Hit(l, m, x, y)
@@ -91,6 +108,9 @@ func (a *App) mousePress(l ui.Layout, m ui.Model, x, y int, shift bool) {
 	switch t.Region {
 	case ui.InPrompt, ui.InToggle:
 		a.promptClick(t)
+	case ui.InTab:
+		a.closePrompt()
+		a.Activate(t.Index)
 	case ui.InScroll:
 		a.mouse.drag = dragScroll
 		a.scrollTo(l, m, y)

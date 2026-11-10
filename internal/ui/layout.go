@@ -31,7 +31,9 @@ type Model struct {
 	Matches      []search.Match // underlined in the text, in document order
 	CurrentMatch int            // index in Matches of the current match (drawn as the selection), -1 when none
 	Dialog       *DialogView    // the open confirmation dialog, nil when none; it hides Prompt
-	// fields added by later tasks: Tabs, Menu, Spans, ShowWhitespace
+	Tabs         []TabView      // the open tabs; the tab bar is shown for two or more
+	ActiveTab    int            // index in Tabs of the active tab
+	// fields added by later tasks: Menu, Spans, ShowWhitespace
 }
 
 // gutterWidth is the width of " 12 │ ": a leading space, the right-aligned
@@ -41,10 +43,12 @@ func gutterWidth(lineCount int) int {
 }
 
 // Compute divides a w x h screen: the text area fills everything except the
-// last row, which is the status bar, and the prompt rows above it: one per
-// field while a prompt is open, one while a dialog is (which hides the
-// prompt). With fewer than two rows there is no status bar; the prompt keeps
-// at least one row even when that leaves no text row.
+// last row, which is the status bar, the top row, which is the tab bar while
+// there are two or more tabs, and the prompt rows above the status bar: one
+// per field while a prompt is open, one while a dialog is (which hides the
+// prompt). With fewer than two rows there is no status bar, and the tab bar
+// is dropped when it would leave no text row; the prompt keeps at least one
+// row even when that leaves no text row.
 // When the gutter would leave no text column it is dropped. The rightmost
 // column becomes the scrollbar when the lines do not all fit and the text
 // area is at least ten columns wide.
@@ -58,6 +62,12 @@ func Compute(w, h int, m Model) Layout {
 		textH = h - 1
 		l.Status = Rect{0, h - 1, w, 1}
 	}
+	top := 0
+	if len(m.Tabs) >= 2 && textH >= 2 {
+		l.Tabs = Rect{0, 0, w, 1}
+		top = 1
+		textH--
+	}
 	if m.Prompt != nil || m.Dialog != nil {
 		rows := 1
 		if m.Dialog == nil {
@@ -65,7 +75,7 @@ func Compute(w, h int, m Model) Layout {
 		}
 		rows = min(rows, textH)
 		textH -= rows
-		l.Prompt = Rect{0, textH, w, rows}
+		l.Prompt = Rect{0, top + textH, w, rows}
 	}
 	gw := 0
 	if m.LineNumbers && m.Ed != nil {
@@ -75,12 +85,12 @@ func Compute(w, h int, m Model) Layout {
 		}
 	}
 	if gw > 0 {
-		l.Gutter = Rect{0, 0, gw, textH}
+		l.Gutter = Rect{0, top, gw, textH}
 	}
-	l.Text = Rect{gw, 0, w - gw, textH}
+	l.Text = Rect{gw, top, w - gw, textH}
 	if m.Ed != nil && l.Text.W >= minScrollbarText && m.Ed.Buf.LineCount() > textH {
 		l.Text.W--
-		l.Scroll = Rect{w - 1, 0, 1, textH}
+		l.Scroll = Rect{w - 1, top, 1, textH}
 	}
 	return l
 }
@@ -117,7 +127,8 @@ func (r Rect) contains(x, y int) bool {
 // Hit reports what is at screen cell (x, y). In the text area the position
 // is the grapheme boundary at or before the cell, the end of the line right
 // of its last character, and the end of the buffer below the last line. In
-// the gutter it is the start of the row's line.
+// the gutter it is the start of the row's line. On the tab bar it is the
+// tab's index; a separator or a scroll indicator is None.
 func Hit(l Layout, m Model, x, y int) Target {
 	switch {
 	case m.Ed != nil && l.Text.contains(x, y):
@@ -131,7 +142,7 @@ func Hit(l Layout, m Model, x, y int) Target {
 	case l.Scroll.contains(x, y):
 		return Target{Region: InScroll}
 	case l.Tabs.contains(x, y):
-		return Target{Region: InTab}
+		return tabHit(l.Tabs, m, x)
 	case l.Menu.contains(x, y):
 		return Target{Region: InMenu}
 	case l.Prompt.contains(x, y) && m.Dialog != nil:
