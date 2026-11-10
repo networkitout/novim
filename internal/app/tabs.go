@@ -328,7 +328,7 @@ func (a *App) confirmUnsaved(then func()) {
 	a.ask("Save changes to "+t.Name()+"?", []string{btnSave, btnDontSave, btnCancel}, map[string]func(){
 		btnSave: func() { a.saveActive(then) },
 		btnDontSave: func() {
-			a.dropRecovery(t, t.Ed.Path)
+			a.discardRecovery(t)
 			then()
 		},
 	})

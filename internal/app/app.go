@@ -172,7 +172,8 @@ func (a *App) Draw() {
 }
 
 // Run draws and handles events until the user quits or the screen is
-// finalised. Every recoveryInterval it flushes recovery files. After a
+// finalised, flushing recovery files before it returns and every
+// recoveryInterval. After a
 // ShutdownEvent it returns ErrShutdown; when handling an event or drawing
 // panics, it flushes recovery files and returns a *PanicError.
 func (a *App) Run() error {
@@ -192,12 +193,13 @@ func (a *App) Run() error {
 			return &PanicError{Value: p, Stack: stack}
 		}
 		if ev == nil {
-			return nil
+			break
 		}
 	}
-	if a.rec.stopped {
+	if a.rec.stopped { // Shutdown has flushed
 		return fmt.Errorf("%w (%v)", ErrShutdown, a.rec.signal)
 	}
+	a.FlushRecovery() // no stale file for a tab undone to its saved text
 	return nil
 }
 

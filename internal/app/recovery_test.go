@@ -300,33 +300,25 @@ func TestDiscardRecovery(t *testing.T) {
 	wantNoRecovery(t, a, p)
 }
 
-func TestEscKeepsRecoveryForNextTime(t *testing.T) {
+func TestEscDoesNotDismissRecovery(t *testing.T) {
 	a, _ := newTestApp(t, 200, 8)
 	p := writeFile(t, "a.txt", "old\n")
 	withRecovery(t, a, p, "new\n")
 	mustOpen(t, a, p)
 	press(a, "Esc")
-	wantNoDialog(t, a)
+	wantDialog(t, a, recoveryMessage+"a.txt.") // a choice must be made
+	typeText(a, "x")                           // other keys are ignored too
+	wantDialog(t, a, recoveryMessage+"a.txt.")
 	if ed := a.Active().Ed; ed.Buf.String() != "old" || ed.Modified() {
 		t.Errorf("buffer %q, modified %v", ed.Buf.String(), ed.Modified())
 	}
-	a.FlushRecovery() // an unmodified tab, but the file is not this session's
-	if got := recovered(t, a, p); got != "new\n" {
-		t.Fatalf("recovery after a flush = %q", got)
-	}
-	// Edits made after Esc never overwrite the previous session's text.
-	typeText(a, "x")
 	a.FlushRecovery()
 	if got := recovered(t, a, p); got != "new\n" {
-		t.Fatalf("recovery after editing = %q", got)
+		t.Fatalf("recovery while the dialog is open = %q", got)
 	}
-	press(a, "Ctrl+W", "d")
-	if got := recovered(t, a, p); got != "new\n" {
-		t.Errorf("recovery after closing = %q", got)
-	}
-	// Opened again, it is offered again.
-	mustOpen(t, a, p)
-	wantDialog(t, a, recoveryMessage+"a.txt.")
+	press(a, "d")
+	wantNoDialog(t, a)
+	wantNoRecovery(t, a, p)
 }
 
 func TestIdenticalRecoveryRemovedSilently(t *testing.T) {
@@ -351,7 +343,7 @@ func TestInvalidRecoveryIgnored(t *testing.T) {
 }
 
 func TestReadOnlyFileKeepsRecovery(t *testing.T) {
-	a, _ := newTestApp(t, 200, 8)
+	a, s := newTestApp(t, 200, 8)
 	p := writeFile(t, "a.txt", "old\n")
 	if err := os.Chmod(p, 0o444); err != nil {
 		t.Fatal(err)
@@ -362,11 +354,117 @@ func TestReadOnlyFileKeepsRecovery(t *testing.T) {
 		t.Skip("file is writable (running as root?)")
 	}
 	wantNoDialog(t, a) // it could not be edited or saved
+	if row, want := statusRow(s), "Unsaved changes from a previous session exist for a.txt, but it is read-only"; !strings.Contains(row, want) {
+		t.Errorf("status = %q, want %q", row, want)
+	}
 	a.FlushRecovery()
 	press(a, "Ctrl+W")
 	if got := recovered(t, a, p); got != "new\n" {
 		t.Errorf("recovery = %q", got)
 	}
+}
+
+// Save as moves a held read-only tab to a new path: the old file stays, and
+// the tab is protected again under its new path.
+func TestReadOnlyHoldEndsAfterSaveAs(t *testing.T) {
+	a, _ := newTestApp(t, 200, 8)
+	p := writeFile(t, "a.txt", "old\n")
+	if err := os.Chmod(p, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	withRecovery(t, a, p, "new\n")
+	mustOpen(t, a, p)
+	if !a.Active().Ed.ReadOnly {
+		t.Skip("file is writable (running as root?)")
+	}
+	newPath := filepath.Join(t.TempDir(), "b.txt")
+	press(a, "Alt+S")
+	replaceField(a, newPath)
+	press(a, "Enter")
+	wantFile(t, newPath, "old\n")
+	if a.Active().Ed.ReadOnly {
+		t.Fatal("still read-only after Save as")
+	}
+	typeText(a, "edited ")
+	a.FlushRecovery()
+	if got := recovered(t, a, newPath); got != "edited old\n" {
+		t.Errorf("recovery for the new path = %q", got)
+	}
+	if got := recovered(t, a, p); got != "new\n" {
+		t.Errorf("held recovery for the old path = %q", got)
+	}
+}
+
+// Save as onto a path whose recovery file belongs to another open tab (here
+// through a dangling symbolic link, which the open-in-another-tab check
+// cannot see) leaves that tab's file alone.
+func TestSaveAsKeepsOtherTabsRecovery(t *testing.T) {
+	a, _ := newTestApp(t, 200, 8)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.txt")
+	link := filepath.Join(dir, "link.txt")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	mustOpen(t, a, link)
+	typeText(a, "link work")
+	a.FlushRecovery()
+	if got := recovered(t, a, link); got != "link work\n" {
+		t.Fatalf("link tab recovery = %q", got)
+	}
+	modifiedFile(t, a, "other.txt")
+	press(a, "Alt+S")
+	replaceField(a, target)
+	press(a, "Enter")
+	wantFile(t, target, "hello!\n")
+	if got := recovered(t, a, link); got != "link work\n" {
+		t.Errorf("link tab recovery after Save as = %q", got)
+	}
+}
+
+func TestQuitAfterUndoLeavesNoRecovery(t *testing.T) {
+	a, s := newTestApp(t, 80, 8)
+	p := modifiedFile(t, a, "a.txt")
+	a.FlushRecovery()
+	recovered(t, a, p)
+	press(a, "Ctrl+Z")
+	s.InjectKey(tcell.KeyCtrlQ, 0, tcell.ModCtrl)
+	if err := runFor(t, a); err != nil {
+		t.Fatal(err)
+	}
+	wantNoRecovery(t, a, p)
+}
+
+// A tab whose changes were dropped with Don't save during a quit is not
+// written again by a flush while the quit asks about the next tab.
+func TestQuitDontSaveNotRewritten(t *testing.T) {
+	a, s := newTestApp(t, 80, 8)
+	p1 := modifiedFile(t, a, "a.txt")
+	p2 := modifiedFile(t, a, "b.txt")
+	a.FlushRecovery()
+	press(a, "Ctrl+Q")
+	wantDialog(t, a, "Save changes to a.txt?")
+	press(a, "d")
+	wantDialog(t, a, "Save changes to b.txt?")
+	a.FlushRecovery() // a tick while the second dialog is open
+	wantNoRecovery(t, a, p1)
+	s.InjectKey(tcell.KeyRune, 's', tcell.ModNone)
+	if err := runFor(t, a); err != nil {
+		t.Fatal(err)
+	}
+	wantNoRecovery(t, a, p1)
+	wantNoRecovery(t, a, p2)
+	wantFile(t, p2, "hello!\n")
+}
+
+func TestRecoverKeepsRecoveredLineEndings(t *testing.T) {
+	a, _ := newTestApp(t, 200, 8)
+	p := writeFile(t, "a.txt", "a\n")
+	withRecovery(t, a, p, "b\r\nc")
+	mustOpen(t, a, p)
+	press(a, "r")
+	press(a, "Ctrl+S")
+	wantFile(t, p, "b\r\nc")
 }
 
 func TestRecoveryForMissingFile(t *testing.T) {

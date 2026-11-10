@@ -22,8 +22,8 @@ import (
 // recoveryInterval is how often modified tabs are flushed.
 const recoveryInterval = 5 * time.Second
 
-// The dialog buttons offering recovered text. Esc closes the dialog choosing
-// neither, and keeps the recovery file for next time.
+// The dialog buttons offering recovered text. The dialog has no Cancel:
+// Esc does nothing, one of the two must be chosen.
 const (
 	btnRecover = "Recover"
 	btnDiscard = "Discard"
@@ -66,17 +66,22 @@ type recoveryState struct {
 // recoveryOffer is recovered text for a tab just opened.
 type recoveryOffer struct {
 	tab  *Tab
-	key  string // the absolute path the recovery file is for
-	text string // the recovered text, with "\n" line endings
+	key  string      // the absolute path the recovery file is for
+	file fileio.File // the recovered content, classified as a loaded file
 }
 
 // tabRecovery is a tab's recovery file state.
 type tabRecovery struct {
 	key string // the absolute path this session's recovery file was written for, "" for none
 	gen uint64 // the editor's Gen when it was written
-	// held marks a recovery file from a previous session that is on offer
-	// or was kept with Esc: nothing but Recover or Discard touches it.
-	held bool
+	// held is the path of a previous session's recovery file that this tab
+	// must not touch: one on offer, or one for a read-only file. The hold
+	// lasts while the tab's path is that path.
+	held string
+	// dropped marks changes the user chose not to save, at Gen dropGen:
+	// they get no recovery file until the text changes again.
+	dropped bool
+	dropGen uint64
 }
 
 // every calls f every d until stop is called.
@@ -137,9 +142,18 @@ func (a *App) FlushRecovery() {
 
 func (a *App) flushTab(t *Tab) {
 	key := t.recoveryKey()
-	if t.rec.held || key == "" {
+	switch {
+	case key == "":
+		return
+	case t.rec.held == key:
+		return
+	case t.rec.held != "": // Save as moved the tab off the held path
+		t.rec.held = ""
+	}
+	if t.rec.dropped && t.rec.dropGen == t.Ed.Gen() {
 		return
 	}
+	t.rec.dropped = false
 	if !t.Ed.Modified() {
 		a.dropRecovery(t)
 		return
@@ -158,24 +172,51 @@ func (a *App) flushTab(t *Tab) {
 	t.rec.key, t.rec.gen = key, t.Ed.Gen()
 }
 
-// dropRecovery removes t's recovery files: the one this session wrote and
-// those for paths, unless t holds a previous session's file.
+// dropRecovery removes the recovery file this session wrote for t and
+// those for paths. A file held by t, or belonging to another open tab, is
+// kept; a not-UTF-8 tab removes nothing.
 func (a *App) dropRecovery(t *Tab, paths ...string) {
-	if a.opts.StateDir == "" || t.rec.held {
+	if a.opts.StateDir == "" || t.NotUTF8 {
 		return
 	}
+	keys := paths
 	if t.rec.key != "" {
-		fileio.RemoveRecovery(a.opts.StateDir, t.rec.key)
+		keys = append([]string{t.rec.key}, paths...)
 	}
-	for _, p := range paths {
+	for _, p := range keys {
 		if p == "" {
 			continue
 		}
-		if abs, err := filepath.Abs(p); err == nil {
+		if abs, err := filepath.Abs(p); err == nil && !a.recoveryOwned(t, abs) {
 			fileio.RemoveRecovery(a.opts.StateDir, abs)
 		}
 	}
-	t.rec = tabRecovery{}
+	t.rec.key, t.rec.gen = "", 0
+}
+
+// recoveryOwned reports whether the recovery file for abs must be kept for
+// t's sake: t holds it, or another open tab has that file, under the same
+// path or one leading to it.
+func (a *App) recoveryOwned(t *Tab, abs string) bool {
+	dir := a.opts.StateDir
+	rp := fileio.RecoveryPath(dir, abs)
+	same := func(k string) bool { return k != "" && fileio.RecoveryPath(dir, k) == rp }
+	if same(t.rec.held) {
+		return true
+	}
+	for _, o := range a.tabs {
+		if o != t && (same(o.recoveryKey()) || same(o.rec.key) || same(o.rec.held)) {
+			return true
+		}
+	}
+	return false
+}
+
+// discardRecovery removes t's recovery files after Don't save. Until its
+// text changes again, its dropped changes get no new one.
+func (a *App) discardRecovery(t *Tab) {
+	a.dropRecovery(t, t.Ed.Path)
+	t.rec.dropped, t.rec.dropGen = true, t.Ed.Gen()
 }
 
 // Shutdown writes recovery files for every unsaved tab. The caller restores
@@ -197,8 +238,8 @@ func (a *App) guarded(fn func()) (panicked any, stack []byte) {
 
 // checkRecovery looks for a recovery file for t, just opened. Text equal
 // to what t would save, or that is not UTF-8, is removed; anything else is
-// queued to be offered. A tab that cannot be edited leaves the file alone
-// for a later session.
+// queued to be offered. For a read-only tab, which cannot be edited, the
+// file is held for a later session and the status bar says so.
 func (a *App) checkRecovery(t *Tab) {
 	key := t.recoveryKey()
 	if a.opts.StateDir == "" || key == "" {
@@ -213,17 +254,18 @@ func (a *App) checkRecovery(t *Tab) {
 	case f.NotUTF8, content == t.Ed.Text():
 		fileio.RemoveRecovery(a.opts.StateDir, key)
 	case t.Ed.ReadOnly:
-		t.rec.held = true // kept, unoffered, until the file can be edited
+		t.rec.held = key
+		a.SetStatus("Unsaved changes from a previous session exist for " + t.Name() + ", but it is read-only")
 	default:
-		t.rec.held = true
-		a.rec.offers = append(a.rec.offers, recoveryOffer{tab: t, key: key, text: f.Text})
+		t.rec.held = key // until Recover or Discard
+		a.rec.offers = append(a.rec.offers, recoveryOffer{tab: t, key: key, file: f})
 	}
 }
 
 // offerRecovery opens the dialog for the next queued offer whose tab is
 // still open, activating that tab, once no dialog, prompt, menu or help is
 // in the way. Draw calls it, so offers queued while opening several files
-// are shown one after another.
+// are shown one after another. Only Recover or Discard closes the dialog.
 func (a *App) offerRecovery() {
 	for len(a.rec.offers) > 0 && a.dialog == nil && a.prompt == nil && a.help == nil && a.menu.open < 0 {
 		o := a.rec.offers[0]
@@ -245,13 +287,16 @@ func (a *App) offerRecovery() {
 	}
 }
 
-// applyRecovery replaces t's text with the offer's as one undoable edit, so the
-// tab is modified and undo brings back the file's text. The recovery file
-// now belongs to this session and stays until the next save.
+// applyRecovery replaces t's text with the offer's as one undoable edit, so
+// the tab is modified and undo brings back the file's text, and takes the
+// recovered line endings and final newline, so that saving writes the
+// recovered content exactly. The recovery file now belongs to this session
+// and stays until the next save.
 func (a *App) applyRecovery(t *Tab, o recoveryOffer) {
 	ed := t.Ed
 	cursor := ed.Cursor
-	ed.Replace(buffer.Pos{}, ed.Buf.End(), o.text)
+	ed.Replace(buffer.Pos{}, ed.Buf.End(), o.file.Text)
+	ed.CRLF, ed.FinalNewline = o.file.CRLF, o.file.FinalNewline
 	ed.SetCursor(cursor, false) // clamped, as after a reload
 	t.rec = tabRecovery{key: o.key, gen: ed.Gen()}
 	a.follow = true

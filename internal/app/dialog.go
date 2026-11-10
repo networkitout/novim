@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"unicode"
 	"unicode/utf8"
 
@@ -30,8 +31,8 @@ type dialog struct {
 }
 
 // ask opens a dialog showing message with the buttons, normally ending in
-// Cancel; Esc presses Cancel, which just closes a dialog that has no Cancel
-// button or no action for it. It replaces any open dialog; an open prompt
+// Cancel; Esc presses Cancel, and does nothing in a dialog without one. It
+// replaces any open dialog; an open prompt
 // stays, hidden, for the actions to keep or close.
 func (a *App) ask(message string, buttons []string, actions map[string]func()) {
 	a.dialog = &dialog{message: message, buttons: buttons, actions: actions}
@@ -51,9 +52,9 @@ func (a *App) choose(label string) {
 }
 
 // dialogKey handles a key while a dialog is open: a button's first letter
-// (either case) presses it, Esc presses Cancel, Enter the focused button,
-// and Left, Right, Tab and Shift+Tab move the focus. Every other key is
-// ignored.
+// (either case) presses it, Esc presses Cancel if there is one, Enter the
+// focused button, and Left, Right, Tab and Shift+Tab move the focus. Every
+// other key is ignored.
 func (a *App) dialogKey(ev *tcell.EventKey) {
 	d := a.dialog
 	name := ui.KeyName(ev)
@@ -61,7 +62,9 @@ func (a *App) dialogKey(ev *tcell.EventKey) {
 	n := len(d.buttons)
 	switch {
 	case name == "Esc" || cmd == "cancel":
-		a.choose(btnCancel)
+		if slices.Contains(d.buttons, btnCancel) {
+			a.choose(btnCancel)
+		}
 	case name == "Enter":
 		a.choose(d.buttons[d.focus])
 	case name == "Right" || name == "Tab":

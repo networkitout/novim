@@ -45,12 +45,17 @@ func run() int {
 		fmt.Fprintf(os.Stderr, "novim: %v\n", err)
 		return 1
 	}
+	// Signals are caught from before the terminal is put in raw mode until
+	// after it has been restored (session's deferred Fini runs first).
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
+	defer signal.Stop(sigs)
 	s, note, err := newScreen()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "novim: %v\n", err)
 		return 1
 	}
-	return exitStatus(session(s, c.Targets, input, note), os.Stderr)
+	return exitStatus(session(s, sigs, c.Targets, input, note), os.Stderr)
 }
 
 // exitStatus reports how a session ended, on w, once the terminal has been
@@ -138,18 +143,14 @@ func initScreen() (tcell.Screen, error) {
 
 // session runs the editor on an initialised screen and finalises it, also
 // when the editor panics. note, when not empty, is shown at startup.
-// SIGTERM, SIGHUP and SIGINT make the editor write its recovery files and
-// stop without asking anything.
-func session(s tcell.Screen, targets []target, input []byte, note string) error {
+// Each signal on sigs, also one that arrived before the event loop
+// started, makes the editor write its recovery files and stop without
+// asking anything.
+func session(s tcell.Screen, sigs <-chan os.Signal, targets []target, input []byte, note string) error {
 	defer s.Fini()
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
 	done := make(chan struct{})
 	go forwardSignals(s.PostEvent, sigs, done)
-	defer func() {
-		signal.Stop(sigs)
-		close(done)
-	}()
+	defer close(done)
 	s.EnableMouse(tcell.MouseDragEvents)
 	s.EnablePaste()
 
@@ -209,24 +210,24 @@ func loadConfig(path string) (cfg config.Config, keys *keymap.Map, problems []st
 	return cfg, keys, problems, readOnly
 }
 
-// signalRetries and signalRetryDelay bound how long a signal waits for room
-// in a full event queue.
-const (
-	signalRetries    = 10
-	signalRetryDelay = 20 * time.Millisecond
-)
+// signalRetryDelay is the pause between posts while the event queue is full.
+const signalRetryDelay = 20 * time.Millisecond
 
 // forwardSignals posts a shutdown event for each signal on sigs until done
-// is closed, retrying a few times while the event queue is full. It never
-// touches the editor's state: the event loop does the work.
+// is closed, retrying while the event queue is full. It never touches the
+// editor's state: the event loop does the work.
 func forwardSignals(post func(tcell.Event) error, sigs <-chan os.Signal, done <-chan struct{}) {
 	for {
 		select {
 		case <-done:
 			return
 		case sig := <-sigs:
-			for i := 0; i < signalRetries && post(app.ShutdownEvent(sig)) != nil; i++ {
-				time.Sleep(signalRetryDelay)
+			for post(app.ShutdownEvent(sig)) != nil {
+				select {
+				case <-done:
+					return
+				case <-time.After(signalRetryDelay):
+				}
 			}
 		}
 	}

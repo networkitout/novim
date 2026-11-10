@@ -74,29 +74,33 @@ func TestForwardSignalsRetries(t *testing.T) {
 	}
 }
 
-func TestForwardSignalsGivesUp(t *testing.T) {
+// While the queue stays full the post is retried until the session ends.
+func TestForwardSignalsKeepsRetrying(t *testing.T) {
 	sigs := make(chan os.Signal, 1)
 	done := make(chan struct{})
-	calls := make(chan int, 100)
-	n := 0
+	calls := make(chan struct{}, 1000)
 	post := func(tcell.Event) error {
-		n++
-		calls <- n
+		calls <- struct{}{}
 		return errors.New("event queue full")
 	}
-	go forwardSignals(post, sigs, done)
-	defer close(done)
+	finished := make(chan struct{})
+	go func() {
+		forwardSignals(post, sigs, done)
+		close(finished)
+	}()
 	sigs <- syscall.SIGHUP
 	deadline := time.After(5 * time.Second)
-	for got := 0; got < signalRetries; {
+	for n := 0; n < 30; n++ {
 		select {
-		case got = <-calls:
+		case <-calls:
 		case <-deadline:
-			t.Fatalf("only %d posts", got)
+			t.Fatalf("gave up after %d posts", n)
 		}
 	}
-	time.Sleep(3 * signalRetryDelay)
-	if len(calls) != 0 {
-		t.Errorf("posted more than %d times", signalRetries)
+	close(done)
+	select {
+	case <-finished:
+	case <-time.After(5 * time.Second):
+		t.Fatal("forwardSignals did not return after done was closed")
 	}
 }
