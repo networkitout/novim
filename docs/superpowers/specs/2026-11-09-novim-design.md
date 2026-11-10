@@ -372,4 +372,6 @@ Each stage leaves a usable program.
 - The recovery dialog has no Cancel: Esc does nothing, so the recovery file is
   kept until Recover or Discard is chosen.
 - SIGINT is handled like SIGTERM.
-- A config file with errors is never rewritten.
+- A config file that cannot be parsed is never rewritten (the status bar warns and
+  defaults are used); an invalid entry in `[keys]` is reported at startup and only
+  that binding keeps its default.

@@ -81,7 +81,9 @@ Keys can be rebound in the `[keys]` section of the configuration file.
 
 ## Clipboard
 
-Copy and Cut go to novim's own clipboard and also to the terminal's clipboard through OSC 52. Inside
+Copy and Cut go to novim's own clipboard and also to the terminal's clipboard through OSC 52, for
+copies up to 100,000 bytes and only when novim has a terminal to write to; larger copies stay in
+novim's own clipboard (and go to `wl-copy`/`xclip` when available). Inside
 tmux this needs `set -g set-clipboard on`. When a desktop session is running and `wl-copy`/`wl-paste`
 (Wayland) or `xclip` (X11) is installed, novim also uses the system clipboard through them. Ctrl+V
 pastes novim's clipboard (the system clipboard when `wl-paste` or `xclip` is available on a desktop
@@ -101,13 +103,14 @@ Cmd+V on a Mac); a pasted block is inserted as a single undo step.
   whether to overwrite it, reload it or cancel.
 - **Not UTF-8.** A file that is not valid UTF-8 opens read-only and cannot be saved.
 - **Size limit.** Files over 200 MB are refused.
-- **Recovery files.** For every named tab with unsaved changes, novim writes the text to
+- **Recovery files.** For every named tab with unsaved changes (except files that are read-only or not UTF-8), novim writes the text to
   `~/.local/state/novim/recovery/` (`$XDG_STATE_HOME/novim/recovery/` when that is set to an
   absolute path). The directory has mode 0700 and the files mode 0600. They are written about
   every 5 seconds while the text changes, and when novim is stopped by a signal (SIGHUP, SIGTERM,
   SIGINT) or panics. A recovery file is removed when the file is saved or the tab is unmodified
-  again, and when you choose Don't save on quit. The next time you open the file, novim offers to
-  recover or discard the unsaved text.
+  again, and when you choose Don't save on quit. When a recovery file is found as you open the
+  file, novim asks whether to Recover or Discard the unsaved text; the choice must be made, Esc does
+  not dismiss the question.
 
 ## Configuration
 
@@ -126,7 +129,8 @@ use_spaces = true
 ```
 
 Toggling a View option writes the file back in normal form, so comments in it are not kept. A file
-with errors is never overwritten: novim shows a warning in the status bar and uses the defaults.
+that cannot be parsed is never overwritten (the status bar warns and defaults are used); an invalid
+entry in `[keys]` is reported at startup and only that binding keeps its default.
 
 ## Known limitations
 
