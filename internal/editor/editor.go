@@ -40,6 +40,10 @@ type Editor struct {
 	ReadOnly     bool
 	CRLF         bool
 	FinalNewline bool
+	// LoneLineEnding is set for a document loaded from a file that was
+	// exactly one line ending: an empty buffer then saves as that one line
+	// ending instead of as nothing.
+	LoneLineEnding bool
 
 	TabWidth  int  // display width of a tab stop
 	UseSpaces bool // indent with spaces rather than tabs

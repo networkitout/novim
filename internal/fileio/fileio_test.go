@@ -132,8 +132,34 @@ func TestLoadEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.Text != "" || !f.FinalNewline || f.New || f.CRLF {
+	if f.Text != "" || !f.FinalNewline || f.New || f.CRLF || f.LoneLineEnding {
 		t.Fatalf("got %+v", f)
+	}
+}
+
+func TestLoadLoneLineEnding(t *testing.T) {
+	for _, c := range []struct {
+		content    string
+		lone, crlf bool
+	}{
+		{"\n", true, false},
+		{"\r\n", true, true},
+		{"", false, false},
+		{"\n\n", false, false},
+		{"a\n", false, false},
+	} {
+		p := filepath.Join(t.TempDir(), "f")
+		write(t, p, []byte(c.content), 0o644)
+		f, err := Load(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.LoneLineEnding != c.lone || f.CRLF != c.crlf || f.Text != strings.TrimSuffix(strings.TrimSuffix(c.content, "\n"), "\r") {
+			t.Errorf("%q: got %+v", c.content, f)
+		}
+	}
+	if f, _ := Load(filepath.Join(t.TempDir(), "missing")); f.LoneLineEnding {
+		t.Errorf("missing file: got %+v", f)
 	}
 }
 
@@ -592,6 +618,7 @@ func TestFromBytesMatchesLoad(t *testing.T) {
 	for _, content := range []string{
 		"",
 		"\n",
+		"\r\n",
 		"one\ntwo\n",
 		"one\ntwo",
 		"a\r\nb\r\n",
@@ -608,7 +635,7 @@ func TestFromBytesMatchesLoad(t *testing.T) {
 		}
 		got := FromBytes([]byte(content))
 		if got.Text != want.Text || got.CRLF != want.CRLF || got.FinalNewline != want.FinalNewline ||
-			got.NotUTF8 != want.NotUTF8 || got.ReadOnly != want.ReadOnly {
+			got.LoneLineEnding != want.LoneLineEnding || got.NotUTF8 != want.NotUTF8 || got.ReadOnly != want.ReadOnly {
 			t.Errorf("%q: FromBytes = %+v, Load = %+v", content, got, want)
 		}
 	}

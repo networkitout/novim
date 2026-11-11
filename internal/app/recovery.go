@@ -302,7 +302,7 @@ func (a *App) applyRecovery(t *Tab, o recoveryOffer) {
 	ed := t.Ed
 	cursor := ed.Cursor
 	ed.Replace(buffer.Pos{}, ed.Buf.End(), o.file.Text)
-	ed.CRLF, ed.FinalNewline = o.file.CRLF, o.file.FinalNewline
+	ed.CRLF, ed.FinalNewline, ed.LoneLineEnding = o.file.CRLF, o.file.FinalNewline, o.file.LoneLineEnding
 	ed.SetCursor(cursor, false) // clamped, as after a reload
 	t.rec = tabRecovery{key: o.key, gen: ed.Gen()}
 	a.follow = true

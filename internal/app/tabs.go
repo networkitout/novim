@@ -221,6 +221,7 @@ func (a *App) editorFor(f fileio.File) *editor.Editor {
 	ed.ReadOnly = f.ReadOnly
 	ed.CRLF = f.CRLF
 	ed.FinalNewline = f.FinalNewline
+	ed.LoneLineEnding = f.LoneLineEnding
 	if indentedWithTabs(ed.Buf) {
 		ed.UseSpaces = false
 	}

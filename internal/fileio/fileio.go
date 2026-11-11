@@ -39,10 +39,13 @@ type File struct {
 	Text         string // "\n" line endings, final newline removed
 	CRLF         bool
 	FinalNewline bool
-	ReadOnly     bool // no write permission, or NotUTF8
-	NotUTF8      bool
-	New          bool // path does not exist yet
-	Stamp        Stamp
+	// LoneLineEnding marks content that is exactly one line ending ("\n"
+	// or "\r\n"): Text is "" as for an empty file, but it is not empty.
+	LoneLineEnding bool
+	ReadOnly       bool // no write permission, or NotUTF8
+	NotUTF8        bool
+	New            bool // path does not exist yet
+	Stamp          Stamp
 }
 
 // Seams for tests to inject failures.
@@ -104,6 +107,7 @@ func FromBytes(data []byte) File {
 		if f.CRLF {
 			data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
 		}
+		f.LoneLineEnding = len(data) == 0
 	}
 	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 		f.NotUTF8 = true

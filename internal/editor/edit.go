@@ -510,13 +510,16 @@ func (e *Editor) ReplaceAll(ranges [][2]buffer.Pos, text string) int {
 // --- saving ---
 
 // Text returns the document as it should be written to disk: line endings
-// and the final newline applied. An empty buffer is "".
+// and the final newline applied. An empty buffer is "", or one line ending
+// when LoneLineEnding is set.
 func (e *Editor) Text() string {
 	s := e.Buf.String()
-	if s == "" {
+	switch {
+	case s == "" && e.LoneLineEnding:
+		s = "\n"
+	case s == "":
 		return ""
-	}
-	if e.FinalNewline && !strings.HasSuffix(s, "\n") {
+	case e.FinalNewline:
 		s += "\n"
 	}
 	if e.CRLF {

@@ -594,10 +594,34 @@ func TestTextAppliesLineEndings(t *testing.T) {
 	}
 }
 
-func TestTextFinalNewlineNotDoubled(t *testing.T) {
-	e := New("a\n")
-	if got := e.Text(); got != "a\n" {
+func TestTextKeepsTrailingBlankLine(t *testing.T) {
+	e := New("a\n") // two lines, "a" and ""
+	if got := e.Text(); got != "a\n\n" {
 		t.Fatalf("got %q", got)
+	}
+	e.CRLF = true
+	if got := e.Text(); got != "a\r\n\r\n" {
+		t.Fatalf("CRLF: got %q", got)
+	}
+	e.FinalNewline = false
+	if got := e.Text(); got != "a\r\n" {
+		t.Fatalf("no final newline: got %q", got)
+	}
+}
+
+func TestTextLoneLineEnding(t *testing.T) {
+	e := New("")
+	e.LoneLineEnding = true
+	if got := e.Text(); got != "\n" {
+		t.Fatalf("got %q", got)
+	}
+	e.CRLF = true
+	if got := e.Text(); got != "\r\n" {
+		t.Fatalf("CRLF: got %q", got)
+	}
+	e.InsertText("x")
+	if got := e.Text(); got != "x\r\n" {
+		t.Fatalf("after typing: got %q", got)
 	}
 }
 
