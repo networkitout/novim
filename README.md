@@ -95,8 +95,9 @@ Cmd+V on a Mac); a pasted block is inserted as a single undo step.
 - **Atomic save.** novim writes a temporary file next to the target and renames it over the
   target, keeping the file's permissions and ownership. Symbolic links are followed and kept.
 - **Writing in place.** When the atomic route is not possible (the directory is not writable, the
-  file has several hard links, or the file cannot be replaced by a rename, such as a single-file
-  Docker bind mount), novim rewrites the file in place instead, and the status bar says
+  file has several hard links, the new file could not be given the original's owner and group, as
+  for a file owned by another user, or the file cannot be replaced by a rename, such as a
+  single-file Docker bind mount), novim rewrites the file in place instead, and the status bar says
   "written in place". If an in-place write fails part way, the status bar warns that the file on
   disk may be incomplete.
 - **Changed on disk.** If a file changed on disk since novim loaded or last saved it, saving asks

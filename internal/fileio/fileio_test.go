@@ -2,6 +2,7 @@ package fileio
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -390,6 +391,120 @@ func TestSaveHardLinkWritesInPlace(t *testing.T) {
 	}
 	if read(t, b) != "new\n" {
 		t.Fatal("other hard link did not see new content")
+	}
+	noTemps(t, dir)
+}
+
+func owner(t *testing.T, path string) (uid, gid int, ino uint64) {
+	t.Helper()
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sys := fi.Sys().(*syscall.Stat_t)
+	return int(sys.Uid), int(sys.Gid), uint64(sys.Ino)
+}
+
+// inOtherGroup puts the existing file p in a group the user belongs to that
+// is neither their primary group nor the group of p's directory (a new file
+// there gets one of those), and returns it. It skips the test when the user
+// has no such group.
+func inOtherGroup(t *testing.T, p string) int {
+	t.Helper()
+	groups, err := os.Getgroups()
+	if err != nil {
+		t.Skip("cannot list groups:", err)
+	}
+	_, dirGid, _ := owner(t, filepath.Dir(p))
+	for _, g := range groups {
+		if g == os.Getgid() || g == dirGid {
+			continue
+		}
+		if err := os.Chown(p, -1, g); err == nil {
+			return g
+		}
+	}
+	t.Skip("the user belongs to no group other than their primary group and the directory's; cannot test group ownership")
+	return 0
+}
+
+// withChown replaces the chown Save uses for the test.
+func withChown(t *testing.T, f func(path string, uid, gid int) error) {
+	t.Helper()
+	old := chownFile
+	chownFile = f
+	t.Cleanup(func() { chownFile = old })
+}
+
+func TestSaveKeepsGroup(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "f")
+	write(t, p, []byte("old\n"), 0o640)
+	g := inOtherGroup(t, p)
+	uid, _, ino := owner(t, p)
+	_, inPlace, err := Save(p, "new\n")
+	if err != nil || inPlace {
+		t.Fatalf("err=%v inPlace=%v", err, inPlace)
+	}
+	gotUID, gotGid, gotIno := owner(t, p)
+	if gotUID != uid || gotGid != g || gotIno == ino {
+		t.Errorf("uid %d gid %d ino changed %v; want uid %d gid %d, replaced by rename", gotUID, gotGid, gotIno != ino, uid, g)
+	}
+	noTemps(t, dir)
+}
+
+// A file owned by someone else, in a group the user belongs to: chown to
+// the owner fails, chown to the group alone succeeds.
+func TestSaveKeepsGroupWhenOwnerCannotBeSet(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "f")
+	write(t, p, []byte("old\n"), 0o640)
+	g := inOtherGroup(t, p)
+	withChown(t, func(path string, uid, gid int) error {
+		if uid != -1 {
+			return &fs.PathError{Op: "chown", Path: path, Err: syscall.EPERM}
+		}
+		return os.Chown(path, uid, gid)
+	})
+	_, inPlace, err := Save(p, "new\n")
+	if err != nil || inPlace {
+		t.Fatalf("err=%v inPlace=%v", err, inPlace)
+	}
+	if _, gid, _ := owner(t, p); gid != g || read(t, p) != "new\n" {
+		t.Errorf("gid %d content %q, want gid %d", gid, read(t, p), g)
+	}
+	noTemps(t, dir)
+}
+
+// When the temp file cannot be given the original's group, the file is
+// rewritten in place, which keeps its owner and group.
+func TestSaveInPlaceWhenGroupCannotBeKept(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "f")
+	write(t, p, []byte("a longer original\n"), 0o640)
+	g := inOtherGroup(t, p)
+	_, _, ino := owner(t, p)
+	withChown(t, func(path string, uid, gid int) error {
+		return &fs.PathError{Op: "chown", Path: path, Err: syscall.EPERM}
+	})
+	st, inPlace, err := Save(p, "new\n")
+	if err != nil || !inPlace {
+		t.Fatalf("err=%v inPlace=%v", err, inPlace)
+	}
+	if _, gid, gotIno := owner(t, p); gid != g || gotIno != ino || read(t, p) != "new\n" {
+		t.Errorf("gid %d, same inode %v, content %q; want gid %d", gid, gotIno == ino, read(t, p), g)
+	}
+	if Changed(p, st) {
+		t.Error("Changed right after in-place Save")
+	}
+	noTemps(t, dir)
+
+	injected := errors.New("injected sync failure")
+	oldSync := syncFile
+	syncFile = func(*os.File) error { return injected }
+	t.Cleanup(func() { syncFile = oldSync })
+	if _, _, err := Save(p, "again\n"); !errors.Is(err, ErrDamaged) || !errors.Is(err, injected) {
+		t.Errorf("failed in-place write: err = %v, want ErrDamaged", err)
 	}
 	noTemps(t, dir)
 }

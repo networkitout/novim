@@ -52,6 +52,7 @@ type File struct {
 var (
 	renameFile = os.Rename
 	syncFile   = func(f *os.File) error { return f.Sync() }
+	chownFile  = os.Chown
 )
 
 // Load reads path. A missing path yields a New, empty file. Directories,
@@ -121,8 +122,9 @@ func FromBytes(data []byte) File {
 
 // Save writes content (which already carries its final line endings) to
 // path. It writes a temp file in the same directory and renames it over the
-// target, preserving mode and ownership. inPlace reports that the target was
-// instead rewritten in place (hard-linked file, or directory not writable).
+// target, preserving mode, owner and group. inPlace reports that the target
+// was instead rewritten in place: a hard-linked file, a directory that is
+// not writable, or a file whose owner or group a new file cannot be given.
 func Save(path, content string) (st Stamp, inPlace bool, err error) {
 	target, err := resolve(path)
 	if err != nil {
@@ -139,13 +141,7 @@ func Save(path, content string) (st Stamp, inPlace bool, err error) {
 
 	if exists {
 		if sys, ok := fi.Sys().(*syscall.Stat_t); ok && uint64(sys.Nlink) > 1 {
-			if opened, err := writeInPlace(target, content); err != nil {
-				if opened {
-					err = errors.Join(ErrDamaged, err)
-				}
-				return Stamp{}, false, err
-			}
-			return stampOf(target), true, nil
+			return saveInPlace(target, content)
 		}
 	}
 
@@ -158,6 +154,10 @@ func Save(path, content string) (st Stamp, inPlace bool, err error) {
 		return fallback(target, content, exists, err)
 	}
 	cleanup := func() { f.Close(); os.Remove(tmp) }
+	if exists && !takeOwner(tmp, fi) {
+		cleanup()
+		return saveInPlace(target, content)
+	}
 
 	if _, err := f.WriteString(content); err != nil {
 		cleanup()
@@ -172,10 +172,8 @@ func Save(path, content string) (st Stamp, inPlace bool, err error) {
 		return Stamp{}, false, err
 	}
 	if exists {
-		if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
-			_ = os.Chown(tmp, int(sys.Uid), int(sys.Gid)) // may clear setuid/setgid; chmod follows
-		}
-		// Exact mode, immune to the umask.
+		// Exact mode, immune to the umask; also restores setuid/setgid,
+		// which chown and writing may clear.
 		if err := os.Chmod(tmp, fi.Mode()&(os.ModePerm|os.ModeSetuid|os.ModeSetgid|os.ModeSticky)); err != nil {
 			os.Remove(tmp)
 			return Stamp{}, false, err
@@ -195,6 +193,38 @@ func syncDir(dir string) {
 		_ = d.Sync()
 		d.Close()
 	}
+}
+
+// takeOwner gives the file tmp the owner and group of fi, or just its group
+// when the owner cannot be set (the file belongs to another user), and
+// reports whether tmp now has both.
+func takeOwner(tmp string, fi fs.FileInfo) bool {
+	sys, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return true
+	}
+	uid, gid := int(sys.Uid), int(sys.Gid)
+	if chownFile(tmp, uid, gid) != nil {
+		_ = chownFile(tmp, -1, gid)
+	}
+	got, err := os.Stat(tmp)
+	if err != nil {
+		return false
+	}
+	s, ok := got.Sys().(*syscall.Stat_t)
+	return ok && int(s.Uid) == uid && int(s.Gid) == gid
+}
+
+// saveInPlace rewrites target in place. A failure after the file was
+// opened wraps ErrDamaged.
+func saveInPlace(target, content string) (Stamp, bool, error) {
+	if opened, err := writeInPlace(target, content); err != nil {
+		if opened {
+			err = errors.Join(ErrDamaged, err)
+		}
+		return Stamp{}, false, err
+	}
+	return stampOf(target), true, nil
 }
 
 // fallback rewrites an existing target in place after the atomic route
