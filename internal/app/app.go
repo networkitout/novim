@@ -174,7 +174,8 @@ func (a *App) Draw() {
 // Run draws and handles events until the user quits or the screen is
 // finalised, flushing recovery files before it returns and every
 // recoveryInterval. After a
-// ShutdownEvent it returns ErrShutdown; when handling an event or drawing
+// ShutdownEvent, or an error event saying the terminal cannot be read, it
+// returns ErrShutdown; when handling an event or drawing
 // panics, it flushes recovery files and returns a *PanicError.
 func (a *App) Run() error {
 	stop := a.startFlushing()
@@ -197,7 +198,7 @@ func (a *App) Run() error {
 		}
 	}
 	if a.rec.stopped { // Shutdown has flushed
-		return fmt.Errorf("%w (%v)", ErrShutdown, a.rec.signal)
+		return fmt.Errorf("%w (%s)", ErrShutdown, a.rec.reason)
 	}
 	// No stale file for a tab undone to its saved text, nor for changes
 	// dropped with Don't save by the quit that completed.
@@ -208,7 +209,8 @@ func (a *App) Run() error {
 // HandleEvent processes one event and reports whether the editor should
 // quit. Keys between the start and end of a bracketed paste are pasted text,
 // never commands. Interrupts carry the highlighter's idle checks and
-// results, the recovery ticker and shutdown requests.
+// results, the recovery ticker and shutdown requests; an error event (the
+// terminal cannot be read) shuts down like a shutdown request.
 func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 	if _, isKey := ev.(*tcell.EventKey); isKey && a.paste.stale(a.now()) {
 		a.endPaste()
@@ -226,9 +228,12 @@ func (a *App) HandleEvent(ev tcell.Event) (quit bool) {
 		case flushEvent:
 			a.FlushRecovery()
 		case shutdownEvent:
-			a.Shutdown()
-			a.rec.stopped, a.rec.signal, a.quit = true, d.sig, true
+			a.stop(fmt.Sprint(d.sig))
 		}
+	case *tcell.EventError:
+		// Reading the terminal failed and tcell reads no more: the
+		// terminal is gone, as after SIGHUP.
+		a.stop("terminal: " + ev.Error())
 	case *tcell.EventPaste:
 		a.handlePaste(ev)
 	case *tcell.EventKey:

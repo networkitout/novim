@@ -29,9 +29,10 @@ const (
 	btnDiscard = "Discard"
 )
 
-// ErrShutdown is returned by Run after a ShutdownEvent: recovery files have
-// been written and nothing was saved.
-var ErrShutdown = errors.New("stopped by a signal")
+// ErrShutdown is returned by Run after a ShutdownEvent, or when the
+// terminal can no longer be read: recovery files have been written and
+// nothing was saved.
+var ErrShutdown = errors.New("stopped without saving")
 
 // PanicError is returned by Run when handling an event or drawing
 // panicked. Recovery files were flushed before Run returned.
@@ -59,8 +60,15 @@ func ShutdownEvent(sig os.Signal) *tcell.EventInterrupt {
 type recoveryState struct {
 	disabled bool            // writing failed once; reported, then never retried
 	offers   []recoveryOffer // recovered text waiting to be offered, in order
-	stopped  bool            // a shutdown event arrived
-	signal   os.Signal       // the signal it was for
+	stopped  bool            // a shutdown event or a terminal error arrived
+	reason   string          // the signal or the error
+}
+
+// stop writes recovery files and makes Run return ErrShutdown, naming
+// reason, without asking anything.
+func (a *App) stop(reason string) {
+	a.Shutdown()
+	a.rec.stopped, a.rec.reason, a.quit = true, reason, true
 }
 
 // recoveryOffer is recovered text for a tab just opened.

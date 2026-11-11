@@ -257,7 +257,8 @@ func TestStyleFor(t *testing.T) {
 }
 
 // TestLongLineIsFast is Review Focus 5: one 1 MB line must not make drawing
-// slow, with wrap on or off.
+// slow, with wrap on or off. The time limits do not apply under the race
+// detector.
 func TestLongLineIsFast(t *testing.T) {
 	long := strings.Repeat("ab ", 1<<20/3)
 	for _, wrap := range []bool{true, false} {
@@ -276,10 +277,10 @@ func TestLongLineIsFast(t *testing.T) {
 		}
 		twenty := time.Since(start)
 		t.Logf("wrap %v: first Draw %v, 20 Draws %v", wrap, first, twenty)
-		if first > 200*time.Millisecond {
+		if first > 200*time.Millisecond && !raceEnabled {
 			t.Errorf("wrap %v: first Draw took %v", wrap, first)
 		}
-		if twenty > 2*time.Second {
+		if twenty > 2*time.Second && !raceEnabled {
 			t.Errorf("wrap %v: 20 Draws took %v", wrap, twenty)
 		}
 		got := lines(s)[0]

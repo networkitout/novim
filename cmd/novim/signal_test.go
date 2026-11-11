@@ -22,6 +22,7 @@ func TestExitStatus(t *testing.T) {
 	}{
 		{nil, 0, ""},
 		{fmt.Errorf("%w (terminated)", app.ErrShutdown), 1, ""},
+		{fmt.Errorf("%w (terminal: EOF)", app.ErrShutdown), 1, ""}, // as for SIGHUP
 		{&app.PanicError{Value: "boom", Stack: []byte("goroutine 1 [running]:\n")}, 2,
 			"novim crashed: boom\ngoroutine 1 [running]:\n"},
 		{errors.New("no tty"), 1, "novim: no tty\n"},

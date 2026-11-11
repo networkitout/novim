@@ -31,6 +31,12 @@ passed; write what failed next to the box. Anything that fails becomes a follow-
 - [ ] 21. Editing a file inside a Docker single-file bind mount saves ("written in place").
 - [ ] 22. Edit a file, change it from another shell, press Ctrl+S: the dialog shows `[ Overwrite (Alt+O) ]  [ Reload (Alt+R) ]  [ Cancel ]`; typing letters does nothing; Enter cancels; Alt+R reloads and Ctrl+Z brings the edits back; Alt+O overwrites. In the recovery dialog (after `kill <pid>`, reopen), `d` does nothing and Alt+D discards.
 
+## Saving byte for byte (any terminal on Ubuntu)
+
+- [ ] 1. Create the files and keep copies:
+  `printf 'a\n\n' > blank.txt; printf 'one\r\ntwo\r\n' > crlf.txt; printf 'no newline' > nofinal.txt; printf '\n' > lone.txt; for f in blank crlf nofinal lone; do cp $f.txt $f.orig; done`.
+  Open each in novim and press Ctrl+S without changing anything, then quit. `for f in blank crlf nofinal lone; do cmp $f.txt $f.orig && echo $f same; done` prints "same" for all four.
+
 ## SSH from a Mac terminal
 
 - [ ] 1. Shift+arrows select; Ctrl+Shift+arrows select by word (note if the terminal drops them).
@@ -55,6 +61,7 @@ passed; write what failed next to the box. Anything that fails becomes a follow-
 - [ ] 20. A line longer than the window wraps; the cursor is visible at the right edge; the wheel scrolls through a one-line minified file.
 - [ ] 21. Editing a file inside a Docker single-file bind mount saves ("written in place").
 - [ ] 22. Edit a file, change it from another shell, press Ctrl+S: the dialog shows `[ Overwrite (Alt+O) ]  [ Reload (Alt+R) ]  [ Cancel ]`; typing letters does nothing; Enter cancels; Alt+R reloads and Ctrl+Z brings the edits back; Alt+O overwrites. In the recovery dialog (after `kill <pid>`, reopen), `d` does nothing and Alt+D discards.
+- [ ] 23. Dropped connection, without closing the window: edit a file over SSH and leave it unsaved. Then on the Mac kill the ssh client (`pkill -9 -f 'ssh .*<host>'` from another Mac terminal), or cut the network (turn Wi-Fi off) and wait for the server to drop the session (with `ClientAliveInterval` set, or up to the TCP timeout). Log in again: `ps -u $USER | grep novim` shows no novim left running, `ls ~/.local/state/novim/recovery/` shows a recovery file, and reopening the file offers recovery.
 
 ## Inside tmux
 

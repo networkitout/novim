@@ -59,8 +59,9 @@ func run() int {
 }
 
 // exitStatus reports how a session ended, on w, once the terminal has been
-// restored. A crash is 2 with its stack; a signal is 1, silently, since
-// recovery files hold the unsaved text; any other error is 1.
+// restored. A crash is 2 with its stack; a signal or the loss of the
+// terminal is 1, silently, since recovery files hold the unsaved text; any
+// other error is 1.
 func exitStatus(err error, w io.Writer) int {
 	var crash *app.PanicError
 	switch {

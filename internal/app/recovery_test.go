@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -661,6 +662,28 @@ func TestShutdownEventStopsRun(t *testing.T) {
 	err := runFor(t, a)
 	if !errors.Is(err, ErrShutdown) {
 		t.Fatalf("Run = %v, want ErrShutdown", err)
+	}
+	if got := recovered(t, a, p); got != "hello!\n" {
+		t.Errorf("recovery = %q", got)
+	}
+	wantNoDialog(t, a)
+	wantFile(t, p, "hello\n")
+}
+
+// When reading the terminal fails, tcell posts an EventError and reads no
+// more: the editor stops as for SIGHUP instead of waiting forever.
+func TestTerminalErrorStopsRun(t *testing.T) {
+	a, s := newTestApp(t, 80, 8)
+	p := modifiedFile(t, a, "a.txt")
+	if err := s.PostEvent(tcell.NewEventError(io.EOF)); err != nil {
+		t.Fatal(err)
+	}
+	err := runFor(t, a)
+	if !errors.Is(err, ErrShutdown) {
+		t.Fatalf("Run = %v, want ErrShutdown", err)
+	}
+	if !strings.Contains(err.Error(), "EOF") {
+		t.Errorf("Run = %v, want the terminal error named", err)
 	}
 	if got := recovered(t, a, p); got != "hello!\n" {
 		t.Errorf("recovery = %q", got)
