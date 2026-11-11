@@ -323,9 +323,16 @@ func TestViewToggleChecksAndPersists(t *testing.T) {
 }
 
 func TestViewToggleSaveError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
 	a, s := newTestApp(t, 80, 10)
-	notDir := writeFile(t, "plain", "")
-	a.opts.ConfigPath = filepath.Join(notDir, "config.toml")
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	a.opts.ConfigPath = filepath.Join(dir, "config.toml") // missing, and cannot be created
 	a.Exec("view.linenumbers")
 	a.Draw()
 	if !strings.HasPrefix(statusRow(s), "Could not save settings: ") {
@@ -352,6 +359,44 @@ func TestViewToggleNeverWritesBadConfig(t *testing.T) {
 		t.Errorf("status = %q", got)
 	}
 	if got := readFile(t, bad); got != "line_numbers = maybe\n" {
+		t.Errorf("config file = %q", got)
+	}
+}
+
+func TestViewToggleKeepsConfigEditedOnDisk(t *testing.T) {
+	a, _ := newTestApp(t, 80, 10)
+	// Written after startup, for example from a novim tab.
+	edited := "tab_width = 8\n\n[keys]\n  \"file.save\" = [\"F2\"]\n"
+	if err := os.WriteFile(a.opts.ConfigPath, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.Exec("view.softwrap")
+	if a.opts.Config.SoftWrap {
+		t.Error("the toggle did not take effect")
+	}
+	got := readFile(t, a.opts.ConfigPath)
+	for _, want := range []string{"soft_wrap = false", "tab_width = 8", `"file.save" = ["F2"]`, "line_numbers = true"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("config file lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestViewToggleConfigBrokenAfterStartup(t *testing.T) {
+	a, s := textApp(t, 80, 10, "abc")
+	const broken = "line_numbers = maybe\n"
+	if err := os.WriteFile(a.opts.ConfigPath, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.Exec("view.whitespace")
+	a.Draw()
+	if !a.opts.Config.ShowWhitespace {
+		t.Error("the toggle did not take effect for the session")
+	}
+	if got := statusRow(s); !strings.HasPrefix(got, "Settings not saved: ") {
+		t.Errorf("status = %q", got)
+	}
+	if got := readFile(t, a.opts.ConfigPath); got != broken {
 		t.Errorf("config file = %q", got)
 	}
 }

@@ -130,9 +130,12 @@ use_spaces = true
 "search.replace" = ["Ctrl+R"]
 ```
 
-Toggling a View option writes the file back in normal form, so comments in it are not kept. A file
-that cannot be parsed is never overwritten (the status bar warns and defaults are used); an invalid
-entry in `[keys]` is reported at startup and only that binding keeps its default.
+Toggling a View option reads the file again and changes only that setting, so edits made to the
+file while novim runs are kept; it writes the file back in normal form, so comments in it are not
+kept. A file that cannot be parsed is never overwritten (at startup the status bar warns and defaults
+are used; when toggling, the change applies to this session only and the status bar says why); an
+invalid entry in `[keys]` is reported at startup and only that binding keeps its default. Other
+edits to the file take effect the next time novim starts.
 
 ## Known limitations
 

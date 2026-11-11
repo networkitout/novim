@@ -4,6 +4,7 @@ package config
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -46,21 +47,47 @@ func Path() string {
 // Default() and the error. Unknown keys are ignored. A tab_width outside
 // 1..16 becomes 4.
 func Load(path string) (Config, error) {
-	data, err := os.ReadFile(path)
+	c, err := read(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return Default(), nil
-		}
-		return Default(), err
-	}
-	c := Default()
-	if _, err := toml.Decode(string(data), &c); err != nil {
 		return Default(), err
 	}
 	if c.TabWidth < 1 || c.TabWidth > 16 {
 		c.TabWidth = 4
 	}
 	return c, nil
+}
+
+// read decodes path onto Default(), keeping values as written. A missing
+// file yields Default(), nil.
+func read(path string) (Config, error) {
+	c := Default()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return c, nil
+		}
+		return c, err
+	}
+	_, err = toml.Decode(string(data), &c)
+	return c, err
+}
+
+// ErrLoad marks an Update that wrote nothing because the file could not be
+// read or parsed.
+var ErrLoad = errors.New("cannot load config file")
+
+// Update reads path as it is now, applies set and saves the result, so
+// that only what set changes differs from the file (values are kept as
+// written, an out-of-range tab_width included). A missing file starts from
+// Default() and is created. When the file cannot be read or parsed nothing
+// is written and the error wraps ErrLoad.
+func Update(path string, set func(*Config)) error {
+	c, err := read(path)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrLoad, err)
+	}
+	set(&c)
+	return Save(path, c)
 }
 
 // Save writes c to path atomically, creating the directory first.

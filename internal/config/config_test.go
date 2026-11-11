@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -108,6 +110,53 @@ func TestSaveDefaultRoundTrip(t *testing.T) {
 	got, err := Load(p)
 	if err != nil || !reflect.DeepEqual(got, Default()) {
 		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+func TestUpdateChangesOnlyTheGivenField(t *testing.T) {
+	p := write(t, "tab_width = 99\nuse_spaces = false\n\n[keys]\n\"file.save\" = [\"F2\"]\n")
+	if err := Update(p, func(c *Config) { c.SoftWrap = false }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Default()
+	want.SoftWrap, want.UseSpaces = false, false
+	want.Keys = map[string][]string{"file.save": {"F2"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+	data, _ := os.ReadFile(p)
+	if !bytes.Contains(data, []byte("tab_width = 99")) { // kept as written, not reset
+		t.Errorf("file = %q", data)
+	}
+}
+
+func TestUpdateCreatesMissingFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "sub", "config.toml")
+	if err := Update(p, func(c *Config) { c.LineNumbers = false }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(p)
+	want := Default()
+	want.LineNumbers = false
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+func TestUpdateNeverWritesUnloadableFile(t *testing.T) {
+	const src = "line_numbers = maybe\n"
+	p := write(t, src)
+	called := false
+	err := Update(p, func(c *Config) { called = true })
+	if !errors.Is(err, ErrLoad) || called {
+		t.Errorf("err = %v, set called %v", err, called)
+	}
+	if data, _ := os.ReadFile(p); string(data) != src {
+		t.Errorf("file = %q", data)
 	}
 }
 

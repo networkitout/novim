@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"unicode"
 	"unicode/utf8"
 
@@ -205,21 +206,27 @@ func (a *App) menuMouse(ev *tcell.EventMouse) {
 
 // viewSetting returns the setting a View toggle flips, nil for any other
 // command.
-func (a *App) viewSetting(cmd keymap.Command) *bool {
+func (a *App) viewSetting(cmd keymap.Command) *bool { return viewField(&a.opts.Config, cmd) }
+
+// viewField returns the field of c that the View toggle cmd flips, nil for
+// any other command.
+func viewField(c *config.Config, cmd keymap.Command) *bool {
 	switch cmd {
 	case "view.linenumbers":
-		return &a.opts.Config.LineNumbers
+		return &c.LineNumbers
 	case "view.softwrap":
-		return &a.opts.Config.SoftWrap
+		return &c.SoftWrap
 	case "view.whitespace":
-		return &a.opts.Config.ShowWhitespace
+		return &c.ShowWhitespace
 	}
 	return nil
 }
 
-// toggleView flips a View setting for this session and saves the settings.
-// With no config path nothing is saved; when the config file failed to
-// load it is never written, so its contents are not lost.
+// toggleView flips a View setting for this session and writes that one
+// setting into the config file as it is on disk now, so edits made to it
+// since startup are kept. With no config path nothing is saved; a config
+// file that failed to load, at startup or now, is never written, so its
+// contents are not lost.
 func (a *App) toggleView(cmd keymap.Command) {
 	p := a.viewSetting(cmd)
 	*p = !*p
@@ -230,7 +237,12 @@ func (a *App) toggleView(cmd keymap.Command) {
 		a.SetStatus("Settings not saved: config file has errors")
 		return
 	}
-	if err := config.Save(a.opts.ConfigPath, a.opts.Config); err != nil {
+	v := *p
+	err := config.Update(a.opts.ConfigPath, func(c *config.Config) { *viewField(c, cmd) = v })
+	switch {
+	case errors.Is(err, config.ErrLoad):
+		a.SetStatus("Settings not saved: " + err.Error())
+	case err != nil:
 		a.SetStatus("Could not save settings: " + err.Error())
 	}
 }
