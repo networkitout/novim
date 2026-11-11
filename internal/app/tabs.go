@@ -243,13 +243,15 @@ func (a *App) loaded(t *Tab, f fileio.File) {
 	}
 }
 
-// reload replaces t's buffer with its file's current content, discarding
-// the undo history and keeping the cursor and scroll position as far as
-// they still fit, and removes the tab's recovery file. When the file cannot
-// be read the buffer is kept.
+// reload replaces t's text with its file's current content as one undoable
+// edit, as applyRecovery does, so undo brings the replaced text back; the
+// reloaded state counts as saved. The cursor and scroll position are kept as
+// far as they still fit, and the line endings, read-only state and disk
+// stamp become the file's. The recovery file stays: the replaced edits are
+// still reachable. When the file cannot be read the buffer is kept.
 func (a *App) reload(t *Tab) {
 	path := t.Ed.Path
-	ed, f, err := a.load(path)
+	f, err := fileio.Load(path)
 	if err == nil && f.New {
 		err = fs.ErrNotExist
 	}
@@ -257,13 +259,17 @@ func (a *App) reload(t *Tab) {
 		a.SetStatus("Cannot open " + path + ": " + err.Error())
 		return
 	}
-	old := t.Ed
-	ed.SetCursor(old.Cursor, false)
-	ed.TopLine = min(old.TopLine, ed.Buf.LineCount()-1)
-	ed.LeftCol = old.LeftCol
-	t.Ed = ed
+	ed := t.Ed
+	cursor := ed.Cursor
+	ed.ReadOnly = false // a read-only buffer refuses the edit
+	ed.Replace(buffer.Pos{}, ed.Buf.End(), f.Text)
+	ed.MarkSaved()
+	ed.ReadOnly = f.ReadOnly
+	ed.CRLF, ed.FinalNewline, ed.LoneLineEnding = f.CRLF, f.FinalNewline, f.LoneLineEnding
+	ed.UseSpaces = a.opts.Config.UseSpaces && !indentedWithTabs(ed.Buf)
+	ed.SetCursor(cursor, false)
+	ed.TopLine, ed.TopSub = min(ed.TopLine, ed.Buf.LineCount()-1), 0
 	a.loaded(t, f)
-	a.dropRecovery(t, path)
 	a.follow = true
 }
 

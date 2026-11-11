@@ -100,7 +100,9 @@ Cmd+V on a Mac); a pasted block is inserted as a single undo step.
   "written in place". If an in-place write fails part way, the status bar warns that the file on
   disk may be incomplete.
 - **Changed on disk.** If a file changed on disk since novim loaded or last saved it, saving asks
-  whether to overwrite it, reload it or cancel.
+  whether to overwrite it (Alt+O), reload it (Alt+R) or cancel (Enter or Esc); the buttons can also
+  be clicked. Plain letters do nothing in this question, so text typed while it appears is not
+  taken as an answer. Reloading is one undoable edit: Ctrl+Z brings your changes back.
 - **Not UTF-8.** A file that is not valid UTF-8 opens read-only and cannot be saved.
 - **Size limit.** Files over 200 MB are refused.
 - **Recovery files.** For every named tab with unsaved changes (except files that are read-only or not UTF-8), novim writes the text to
@@ -109,8 +111,8 @@ Cmd+V on a Mac); a pasted block is inserted as a single undo step.
   every 5 seconds while the text changes, and when novim is stopped by a signal (SIGHUP, SIGTERM,
   SIGINT) or panics. A recovery file is removed when the file is saved or the tab is unmodified
   again, and when you choose Don't save on quit. When a recovery file is found as you open the
-  file, novim asks whether to Recover or Discard the unsaved text; the choice must be made, Esc does
-  not dismiss the question.
+  file, novim asks whether to Recover (R) or Discard (Alt+D) the unsaved text; the choice must be
+  made, Esc does not dismiss the question.
 
 ## Configuration
 

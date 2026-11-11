@@ -271,7 +271,9 @@ func (a *App) checkRecovery(t *Tab) {
 // offerRecovery opens the dialog for the next queued offer whose tab is
 // still open, activating that tab, once no dialog, prompt, menu or help is
 // in the way. Draw calls it, so offers queued while opening several files
-// are shown one after another. Only Recover or Discard closes the dialog.
+// are shown one after another. Only Recover or Discard closes the dialog;
+// Discard, which deletes the recovered text, answers only to Alt+D and a
+// click.
 func (a *App) offerRecovery() {
 	for len(a.rec.offers) > 0 && a.dialog == nil && a.prompt == nil && a.help == nil && a.menu.open < 0 {
 		o := a.rec.offers[0]
@@ -282,8 +284,8 @@ func (a *App) offerRecovery() {
 		}
 		a.Activate(i)
 		t := o.tab
-		a.ask("Unsaved changes from a previous session were found for "+t.Name()+".",
-			[]string{btnRecover, btnDiscard}, map[string]func(){
+		a.askKeys("Unsaved changes from a previous session were found for "+t.Name()+".",
+			[]string{btnRecover, btnDiscard}, map[string]string{btnDiscard: "Alt+D"}, map[string]func(){
 				btnRecover: func() { a.applyRecovery(t, o) },
 				btnDiscard: func() {
 					fileio.RemoveRecovery(a.opts.StateDir, o.key)

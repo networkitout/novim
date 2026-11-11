@@ -673,10 +673,10 @@ func TestChangedOnDiskReload(t *testing.T) {
 	changeOnDisk(t, path, "hi\r\n")
 	press(a, "Ctrl+S")
 	wantDialog(t, a, "a.txt changed on disk.")
-	if row := promptRow(a, s, 0); row != " a.txt changed on disk.  [ Overwrite ]  [ Reload ]  [ Cancel ]" {
+	if row := promptRow(a, s, 0); row != " a.txt changed on disk.  [ Overwrite (Alt+O) ]  [ Reload (Alt+R) ]  [ Cancel ]" {
 		t.Errorf("dialog row = %q", row)
 	}
-	press(a, "r")
+	press(a, "Alt+R")
 	wantNoDialog(t, a)
 	ed := a.Active().Ed
 	if ed.Buf.String() != "hi" || ed.Modified() || !ed.CRLF {
@@ -685,9 +685,13 @@ func TestChangedOnDiskReload(t *testing.T) {
 	if ed.Cursor != ed.Buf.Clamp(ed.Cursor) || ed.Cursor.Line != 0 {
 		t.Errorf("cursor %v not clamped", ed.Cursor)
 	}
-	press(a, "Ctrl+Z")
-	if ed := a.Active().Ed; ed.Buf.String() != "hi" {
-		t.Errorf("undo after reload = %q", ed.Buf.String())
+	press(a, "Ctrl+Z") // the reload is one undoable edit: the user's text comes back
+	if ed := a.Active().Ed; ed.Buf.String() != "hello world\nsecond line\nthird!" || !ed.Modified() {
+		t.Errorf("undo after reload: buffer %q, modified %v", ed.Buf.String(), ed.Modified())
+	}
+	press(a, "Ctrl+Y")
+	if ed := a.Active().Ed; ed.Buf.String() != "hi" || ed.Modified() {
+		t.Errorf("redo: buffer %q, modified %v", ed.Buf.String(), ed.Modified())
 	}
 	wantFile(t, path, "hi\r\n")
 	press(a, "End")
@@ -703,12 +707,17 @@ func TestChangedOnDiskOverwrite(t *testing.T) {
 	changeOnDisk(t, path, "external change\n")
 	press(a, "Ctrl+S")
 	wantDialog(t, a, "a.txt changed on disk.")
-	press(a, "c")
+	press(a, "Enter")
+	wantNoDialog(t, a)
 	wantFile(t, path, "external change\n")
 	if !a.Active().Ed.Modified() {
 		t.Error("Cancel cleared modified")
 	}
 	press(a, "Ctrl+S", "o")
+	wantDialog(t, a, "a.txt changed on disk.") // a bare letter does nothing
+	wantFile(t, path, "external change\n")
+	press(a, "Alt+O")
+	wantNoDialog(t, a)
 	wantFile(t, path, "hello!\n")
 	if a.Active().Ed.Modified() {
 		t.Error("still modified after overwrite")
@@ -740,7 +749,7 @@ func TestChangedOnDiskReloadFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(path, 0o644) })
-	press(a, "Ctrl+S", "r")
+	press(a, "Ctrl+S", "Alt+R")
 	if row := statusRow(s); !strings.HasPrefix(row, "Cannot open "+path+": ") {
 		t.Errorf("status = %q", row)
 	}
@@ -756,15 +765,73 @@ func TestQuitSaveChangedOnDisk(t *testing.T) {
 	key(a, "Ctrl+Q")
 	key(a, "s")
 	wantDialog(t, a, "a.txt changed on disk.")
-	if key(a, "c") {
+	if key(a, "Esc") {
 		t.Fatal("Cancel quit")
 	}
 	key(a, "Ctrl+Q")
 	key(a, "s")
-	if !key(a, "o") {
+	if !key(a, "Alt+O") {
 		t.Error("Overwrite did not continue the quit")
 	}
 	wantFile(t, path, "hello!\n")
+}
+
+func TestChangedOnDiskIgnoresLetters(t *testing.T) {
+	a, s := newTestApp(t, 200, 8)
+	path := modifiedFile(t, a, "a.txt")
+	changeOnDisk(t, path, "external change\n")
+	press(a, "Ctrl+S")
+	typeText(a, "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ return")
+	wantDialog(t, a, "a.txt changed on disk.")
+	if ed := a.Active().Ed; ed.Buf.String() != "hello!" || !ed.Modified() {
+		t.Errorf("buffer %q, modified %v", ed.Buf.String(), ed.Modified())
+	}
+	wantFile(t, path, "external change\n")
+	for _, k := range []string{"Right", "Tab", "Left", "Shift+Tab", "Alt+C", "Alt+X"} {
+		press(a, k)
+		wantDialog(t, a, "a.txt changed on disk.")
+		if a.dialog.focus != 2 {
+			t.Fatalf("after %s focus = %d, want Cancel", k, a.dialog.focus)
+		}
+	}
+	x := buttonX(t, a, s, "Cancel") - 2
+	l, _ := a.layout()
+	if got := reversedCells(s, l.Prompt.Y, x-1, x+len("[ Cancel ]")+1); got != "."+strings.Repeat("R", 10)+"." {
+		t.Errorf("focused button = %s", got)
+	}
+	press(a, "Enter")
+	wantNoDialog(t, a)
+	if ed := a.Active().Ed; ed.Buf.String() != "hello!" || !ed.Modified() {
+		t.Errorf("after Enter: buffer %q, modified %v", ed.Buf.String(), ed.Modified())
+	}
+	wantFile(t, path, "external change\n")
+}
+
+func TestChangedOnDiskClick(t *testing.T) {
+	a, s := newTestApp(t, 200, 8)
+	path := modifiedFile(t, a, "a.txt")
+	changeOnDisk(t, path, "external change\n")
+	press(a, "Ctrl+S")
+	l, _ := a.layout()
+	click(a, buttonX(t, a, s, "Reload (Alt+R)"), l.Prompt.Y)
+	wantNoDialog(t, a)
+	ed := a.Active().Ed
+	if ed.Buf.String() != "external change" || ed.Modified() {
+		t.Errorf("after Reload: buffer %q, modified %v", ed.Buf.String(), ed.Modified())
+	}
+	press(a, "Ctrl+Z")
+	if ed.Buf.String() != "hello!" || !ed.Modified() {
+		t.Errorf("after undo: buffer %q, modified %v", ed.Buf.String(), ed.Modified())
+	}
+	changeOnDisk(t, path, "changed again\n")
+	press(a, "Ctrl+S")
+	wantDialog(t, a, "a.txt changed on disk.")
+	click(a, buttonX(t, a, s, "Overwrite (Alt+O)"), l.Prompt.Y)
+	wantNoDialog(t, a)
+	wantFile(t, path, "hello!\n")
+	if ed.Modified() {
+		t.Error("modified after Overwrite")
+	}
 }
 
 // reversedCells marks each cell of row y from x0 to x1 with R when it is in

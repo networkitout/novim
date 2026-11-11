@@ -238,17 +238,24 @@ func TestCloseInactiveTabRemovesRecovery(t *testing.T) {
 	wantNoRecovery(t, a, p)
 }
 
-func TestReloadRemovesRecovery(t *testing.T) {
+func TestReloadKeepsRecovery(t *testing.T) {
 	a, _ := newTestApp(t, 200, 8)
 	p := modifiedFile(t, a, "a.txt")
 	a.FlushRecovery()
 	changeOnDisk(t, p, "changed elsewhere\n")
 	press(a, "Ctrl+S")
 	wantDialog(t, a, "a.txt changed on disk.")
-	press(a, "r")
+	press(a, "Alt+R")
+	if got := recovered(t, a, p); got != "hello!\n" { // the edits are still reachable by undo
+		t.Errorf("recovery after Reload = %q", got)
+	}
+	a.FlushRecovery() // unmodified now: the usual rule removes it
 	wantNoRecovery(t, a, p)
+	press(a, "Ctrl+Z")
 	a.FlushRecovery()
-	wantNoRecovery(t, a, p)
+	if got := recovered(t, a, p); got != "hello!\n" {
+		t.Errorf("recovery after undoing the reload = %q", got)
+	}
 }
 
 func TestRecoverOffered(t *testing.T) {
@@ -258,7 +265,7 @@ func TestRecoverOffered(t *testing.T) {
 	mustOpen(t, a, p)
 	wantDialog(t, a, recoveryMessage+"a.txt.")
 	if row := promptRow(a, s, 0); !strings.Contains(row, "Unsaved changes from a previous session") ||
-		!strings.Contains(row, "[ Recover ]") || !strings.Contains(row, "[ Discard ]") {
+		!strings.Contains(row, "[ Recover ]") || !strings.Contains(row, "[ Discard (Alt+D) ]") {
 		t.Errorf("dialog row = %q", row)
 	}
 	// The pending offer's file is not touched by a flush.
@@ -293,11 +300,64 @@ func TestDiscardRecovery(t *testing.T) {
 	mustOpen(t, a, p)
 	wantDialog(t, a, recoveryMessage+"a.txt.")
 	press(a, "d")
+	wantDialog(t, a, recoveryMessage+"a.txt.") // a bare letter does not discard
+	press(a, "Alt+D")
 	wantNoDialog(t, a)
 	if ed := a.Active().Ed; ed.Buf.String() != "old" || ed.Modified() {
 		t.Errorf("buffer %q, modified %v", ed.Buf.String(), ed.Modified())
 	}
 	wantNoRecovery(t, a, p)
+}
+
+func TestRecoveryDialogKeys(t *testing.T) {
+	a, s := newTestApp(t, 200, 8)
+	p := writeFile(t, "a.txt", "old\n")
+	withRecovery(t, a, p, "new\n")
+	mustOpen(t, a, p)
+	if row := promptRow(a, s, 0); !strings.HasSuffix(row, "[ Recover ]  [ Discard (Alt+D) ]") {
+		t.Errorf("dialog row = %q", row)
+	}
+	typeText(a, "abcdefghijklmnopqstuvwxyz ABCDEFGHIJKLMNOPQSTUVWXYZ") // all but r
+	for _, k := range []string{"Esc", "Right", "Tab", "Left", "Shift+Tab", "Alt+R", "Alt+X"} {
+		press(a, k)
+		wantDialog(t, a, recoveryMessage+"a.txt.")
+		if a.dialog.focus != 0 {
+			t.Fatalf("after %s focus = %d, want Recover", k, a.dialog.focus)
+		}
+	}
+	if ed := a.Active().Ed; ed.Buf.String() != "old" || ed.Modified() {
+		t.Errorf("buffer %q, modified %v", ed.Buf.String(), ed.Modified())
+	}
+	if got := recovered(t, a, p); got != "new\n" {
+		t.Fatalf("recovery = %q", got)
+	}
+	press(a, "R")
+	wantNoDialog(t, a)
+	if ed := a.Active().Ed; ed.Buf.String() != "new" {
+		t.Errorf("after R: buffer %q", ed.Buf.String())
+	}
+}
+
+func TestRecoveryDialogClick(t *testing.T) {
+	a, s := newTestApp(t, 200, 8)
+	p := writeFile(t, "a.txt", "old\n")
+	withRecovery(t, a, p, "new\n")
+	mustOpen(t, a, p)
+	l, _ := a.layout()
+	click(a, buttonX(t, a, s, "Discard (Alt+D)"), l.Prompt.Y)
+	wantNoDialog(t, a)
+	wantNoRecovery(t, a, p)
+
+	q := writeFile(t, "b.txt", "old\n")
+	withRecovery(t, a, q, "new\n")
+	mustOpen(t, a, q)
+	wantDialog(t, a, recoveryMessage+"b.txt.")
+	l, _ = a.layout()
+	click(a, buttonX(t, a, s, "Recover"), l.Prompt.Y)
+	wantNoDialog(t, a)
+	if ed := a.Active().Ed; ed.Buf.String() != "new" || !ed.Modified() {
+		t.Errorf("after Recover: buffer %q, modified %v", ed.Buf.String(), ed.Modified())
+	}
 }
 
 func TestEscDoesNotDismissRecovery(t *testing.T) {
@@ -316,7 +376,7 @@ func TestEscDoesNotDismissRecovery(t *testing.T) {
 	if got := recovered(t, a, p); got != "new\n" {
 		t.Fatalf("recovery while the dialog is open = %q", got)
 	}
-	press(a, "d")
+	press(a, "Alt+D")
 	wantNoDialog(t, a)
 	wantNoRecovery(t, a, p)
 }
@@ -550,7 +610,7 @@ func TestRecoveryOffersInTurn(t *testing.T) {
 	if a.Active().Ed.Path != p2 {
 		t.Errorf("active tab %q while asking about two.txt", a.Active().Name())
 	}
-	press(a, "d")
+	press(a, "Alt+D")
 	wantNoDialog(t, a)
 	if got := a.tabs[0].Ed.Buf.String(); got != "one recovered" {
 		t.Errorf("one.txt = %q", got)

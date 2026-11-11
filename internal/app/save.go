@@ -32,14 +32,17 @@ func (a *App) saveActive(done func()) {
 // checkDisk runs write unless t's file exists and changed on disk since it
 // was loaded or saved. Then it asks whether to overwrite the file (write),
 // reload it (which also closes any prompt) or cancel (running cancel when
-// not nil). A file that no longer exists is simply written again.
+// not nil). A file that no longer exists is simply written again. The
+// dialog can appear while the user is typing, so Overwrite and Reload
+// answer only to Alt+O and Alt+R (and a click); Enter and Esc cancel.
 func (a *App) checkDisk(t *Tab, write, cancel func()) {
 	path := t.Ed.Path
 	if _, err := os.Stat(path); err != nil || !fileio.Changed(path, t.Stamp) {
 		write()
 		return
 	}
-	a.ask(t.Name()+" changed on disk.", []string{btnOverwrite, btnReload, btnCancel}, map[string]func(){
+	keys := map[string]string{btnOverwrite: "Alt+O", btnReload: "Alt+R", btnCancel: ""}
+	a.askKeys(t.Name()+" changed on disk.", []string{btnOverwrite, btnReload, btnCancel}, keys, map[string]func(){
 		btnOverwrite: write,
 		btnReload: func() {
 			a.closePrompt()

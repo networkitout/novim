@@ -29,6 +29,7 @@ passed; write what failed next to the box. Anything that fails becomes a follow-
 - [ ] 19. A file containing escape sequences (`printf '\033[31mred\033[0m\n' > t; novim t`) shows `␛` glyphs and no colour change in the terminal.
 - [ ] 20. A line longer than the window wraps; the cursor is visible at the right edge; the wheel scrolls through a one-line minified file.
 - [ ] 21. Editing a file inside a Docker single-file bind mount saves ("written in place").
+- [ ] 22. Edit a file, change it from another shell, press Ctrl+S: the dialog shows `[ Overwrite (Alt+O) ]  [ Reload (Alt+R) ]  [ Cancel ]`; typing letters does nothing; Enter cancels; Alt+R reloads and Ctrl+Z brings the edits back; Alt+O overwrites. In the recovery dialog (after `kill <pid>`, reopen), `d` does nothing and Alt+D discards.
 
 ## SSH from a Mac terminal
 
@@ -53,6 +54,7 @@ passed; write what failed next to the box. Anything that fails becomes a follow-
 - [ ] 19. A file containing escape sequences (`printf '\033[31mred\033[0m\n' > t; novim t`) shows `␛` glyphs and no colour change in the terminal.
 - [ ] 20. A line longer than the window wraps; the cursor is visible at the right edge; the wheel scrolls through a one-line minified file.
 - [ ] 21. Editing a file inside a Docker single-file bind mount saves ("written in place").
+- [ ] 22. Edit a file, change it from another shell, press Ctrl+S: the dialog shows `[ Overwrite (Alt+O) ]  [ Reload (Alt+R) ]  [ Cancel ]`; typing letters does nothing; Enter cancels; Alt+R reloads and Ctrl+Z brings the edits back; Alt+O overwrites. In the recovery dialog (after `kill <pid>`, reopen), `d` does nothing and Alt+D discards.
 
 ## Inside tmux
 
@@ -77,3 +79,4 @@ passed; write what failed next to the box. Anything that fails becomes a follow-
 - [ ] 19. A file containing escape sequences (`printf '\033[31mred\033[0m\n' > t; novim t`) shows `␛` glyphs and no colour change in the terminal.
 - [ ] 20. A line longer than the window wraps; the cursor is visible at the right edge; the wheel scrolls through a one-line minified file.
 - [ ] 21. Editing a file inside a Docker single-file bind mount saves ("written in place").
+- [ ] 22. Edit a file, change it from another shell, press Ctrl+S: the dialog shows `[ Overwrite (Alt+O) ]  [ Reload (Alt+R) ]  [ Cancel ]`; typing letters does nothing; Enter cancels; Alt+R reloads and Ctrl+Z brings the edits back; Alt+O overwrites. In the recovery dialog (after `kill <pid>`, reopen), `d` does nothing and Alt+D discards.
