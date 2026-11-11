@@ -157,6 +157,22 @@ func TestOpenTargets(t *testing.T) {
 	}
 }
 
+func TestOpenTargetsSameFileTwice(t *testing.T) {
+	a := newApp(t)
+	p := writeFile(t, "a.txt", "one\ntwo\n")
+	link := filepath.Join(t.TempDir(), "link.txt")
+	if err := os.Symlink(p, link); err != nil {
+		t.Fatal(err)
+	}
+	if msg := openTargets(a, []target{{Path: p}, {Path: p, Line: 2}, {Path: link}}, nil); msg != "" {
+		t.Errorf("status = %q", msg)
+	}
+	a.Activate(1) // out of range with one tab: nothing happens
+	if a.ActiveIndex() != 0 || a.Active().Ed.Path != p {
+		t.Errorf("active %d %q: the file opened in more than one tab", a.ActiveIndex(), a.Active().Ed.Path)
+	}
+}
+
 func TestOpenTargetsNoneOpened(t *testing.T) {
 	a := newApp(t)
 	msg := openTargets(a, []target{{Path: t.TempDir()}}, nil)

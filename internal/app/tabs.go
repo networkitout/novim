@@ -170,22 +170,16 @@ func (t *Tab) pristine() bool {
 	return ed.Path == "" && !ed.Modified() && ed.Buf.LineCount() == 1 && ed.Buf.Line(0) == ""
 }
 
-// Open loads path into a new tab and activates it; a path that is already
-// open activates its tab instead, and an active pristine tab is replaced.
+// Open loads path into a new tab and activates it; a file that is already
+// open, under this path or through a symbolic or hard link, activates its
+// tab instead, and an active pristine tab is replaced.
 // line and col are 1-based (col counts display columns); 0 leaves the
 // cursor at the start. A load error is returned for the caller to report.
 // Unsaved text from a previous session, found in a recovery file, is
 // offered before the next key is handled.
 func (a *App) Open(path string, line, col int) error {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
 	for i, t := range a.tabs {
-		if t.Ed.Path == "" {
-			continue
-		}
-		if other, err := filepath.Abs(t.Ed.Path); err == nil && other == abs {
+		if t.Ed.Path != "" && samePath(t.Ed.Path, path) {
 			a.active = i
 			placeCursor(t.Ed, line, col)
 			return nil

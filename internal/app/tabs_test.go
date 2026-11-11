@@ -346,6 +346,34 @@ func TestOpenAtLine(t *testing.T) {
 	}
 }
 
+func TestOpenLinkToOpenFileSwitchesToItsTab(t *testing.T) {
+	for _, kind := range []string{"symlink", "hard link"} {
+		a, _ := newTestApp(t, 80, 8)
+		p := writeFile(t, "a.txt", "one\ntwo\n")
+		mustOpen(t, a, p)
+		mustOpen(t, a, writeFile(t, "b.txt", "b\n"))
+		link := filepath.Join(t.TempDir(), "link.txt")
+		var err error
+		if kind == "symlink" {
+			err = os.Symlink(p, link)
+		} else {
+			err = os.Link(p, link)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Open(link, 2, 1); err != nil {
+			t.Fatal(err)
+		}
+		if len(a.tabs) != 2 || a.active != 0 {
+			t.Errorf("%s: %d tabs, active %d", kind, len(a.tabs), a.active)
+		}
+		if c := a.Active().Ed.Cursor; c != (buffer.Pos{Line: 1}) {
+			t.Errorf("%s: cursor = %v", kind, c)
+		}
+	}
+}
+
 func TestNewTabNames(t *testing.T) {
 	a, s := newTestApp(t, 60, 6)
 	openFiles(t, a, "a.txt")
