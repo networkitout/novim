@@ -3,7 +3,7 @@ package editor
 import (
 	"testing"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 func TestGenCountsTextChanges(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 // tabY is the screen row of the tab bar (below the menu bar when shown).

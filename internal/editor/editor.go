@@ -5,8 +5,8 @@ package editor
 import (
 	"time"
 
-	"novim/internal/buffer"
-	"novim/internal/history"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/history"
 )
 
 // Motion is a cursor movement command.

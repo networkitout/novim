@@ -7,8 +7,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/clipboard"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/clipboard"
 )
 
 // mouse sends one mouse event and redraws, as Run does.

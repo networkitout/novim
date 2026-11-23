@@ -6,7 +6,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 // MenuItemView is one item of the open menu. An item with an empty Title is

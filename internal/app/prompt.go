@@ -6,10 +6,10 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/editor"
-	"novim/internal/keymap"
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/editor"
+	"github.com/networkitout/novim/internal/keymap"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 // field is a single-line input: its text never contains a line break.

@@ -3,10 +3,10 @@ package ui
 import (
 	"strconv"
 
-	"novim/internal/buffer"
-	"novim/internal/editor"
-	"novim/internal/highlight"
-	"novim/internal/search"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/editor"
+	"github.com/networkitout/novim/internal/highlight"
+	"github.com/networkitout/novim/internal/search"
 )
 
 // minScrollbarText is the narrowest text area that gets a scrollbar.

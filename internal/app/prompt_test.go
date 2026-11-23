@@ -6,8 +6,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/editor"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/editor"
 )
 
 // promptRow returns row i of the open prompt as drawn, or "" when the

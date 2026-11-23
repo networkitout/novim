@@ -9,8 +9,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/keymap"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/keymap"
 )
 
 // namedKeys maps tcell key codes to canonical key names.

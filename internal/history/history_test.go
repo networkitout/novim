@@ -3,7 +3,7 @@ package history
 import (
 	"testing"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 func ins(at buffer.Pos, s string, before, after buffer.Pos) Edit {

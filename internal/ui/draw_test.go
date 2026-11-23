@@ -7,8 +7,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
 
-	"novim/internal/buffer"
-	"novim/internal/editor"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/editor"
 )
 
 func newScreen(t *testing.T, w, h int) tcell.SimulationScreen {

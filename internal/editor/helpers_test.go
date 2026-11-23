@@ -1,8 +1,8 @@
 package editor
 
 import (
-	"novim/internal/buffer"
-	"novim/internal/history"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/history"
 )
 
 func editOf(p buffer.Pos, removed, inserted string) history.Edit {

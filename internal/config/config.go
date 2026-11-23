@@ -11,7 +11,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"novim/internal/fileio"
+	"github.com/networkitout/novim/internal/fileio"
 )
 
 // Config holds the user's settings. Keys maps command names to key names.

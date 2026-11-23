@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"novim/internal/fileio"
+	"github.com/networkitout/novim/internal/fileio"
 )
 
 // saveActive saves the active tab to its file, then runs done when not nil.

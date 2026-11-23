@@ -12,7 +12,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/fileio"
+	"github.com/networkitout/novim/internal/fileio"
 )
 
 const recoveryMessage = "Unsaved changes from a previous session were found for "

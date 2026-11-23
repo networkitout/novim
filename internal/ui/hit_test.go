@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 func TestHitText(t *testing.T) {

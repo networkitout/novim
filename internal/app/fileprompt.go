@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"novim/internal/buffer"
-	"novim/internal/fileio"
-	"novim/internal/keymap"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/fileio"
+	"github.com/networkitout/novim/internal/keymap"
 )
 
 // maxCandidates is how many completion candidates are listed.

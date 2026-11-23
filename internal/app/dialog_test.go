@@ -9,8 +9,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/fileio"
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/fileio"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 // key sends one named key, redraws and returns HandleEvent's quit result.

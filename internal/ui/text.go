@@ -6,8 +6,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/highlight"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/highlight"
 )
 
 var styleWhitespace = tcell.StyleDefault.Foreground(tcell.ColorGray)

@@ -11,7 +11,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/app"
+	"github.com/networkitout/novim/internal/app"
 )
 
 func TestExitStatus(t *testing.T) {

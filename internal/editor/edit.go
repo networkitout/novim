@@ -6,8 +6,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"novim/internal/buffer"
-	"novim/internal/history"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/history"
 )
 
 // typingPause is how long a gap between keystrokes closes the open undo step.

@@ -9,7 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/app"
+	"github.com/networkitout/novim/internal/app"
 )
 
 // version is what --version prints.

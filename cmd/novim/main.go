@@ -14,11 +14,11 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/app"
-	"novim/internal/clipboard"
-	"novim/internal/config"
-	"novim/internal/fileio"
-	"novim/internal/keymap"
+	"github.com/networkitout/novim/internal/app"
+	"github.com/networkitout/novim/internal/clipboard"
+	"github.com/networkitout/novim/internal/config"
+	"github.com/networkitout/novim/internal/fileio"
+	"github.com/networkitout/novim/internal/keymap"
 )
 
 func main() { os.Exit(run()) }

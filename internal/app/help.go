@@ -6,8 +6,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
 
-	"novim/internal/keymap"
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/keymap"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 // helpTitleWidth is the width the titles of the help lines are padded to.

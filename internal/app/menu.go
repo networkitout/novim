@@ -7,9 +7,9 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/config"
-	"novim/internal/keymap"
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/config"
+	"github.com/networkitout/novim/internal/keymap"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 // menuNames are the menus in bar order; keymap entries name their menu.

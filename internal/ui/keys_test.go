@@ -5,7 +5,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/keymap"
+	"github.com/networkitout/novim/internal/keymap"
 )
 
 func TestKeyNameRoundTrip(t *testing.T) {

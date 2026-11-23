@@ -5,8 +5,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/highlight"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/highlight"
 )
 
 // Highlighting never delays typing. Draw tokenises a small buffer whose

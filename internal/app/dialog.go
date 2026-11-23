@@ -8,7 +8,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 // The dialog button labels. A label's first letter is its hot key, unless

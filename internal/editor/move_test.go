@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 func pos(line, col int) buffer.Pos { return buffer.Pos{Line: line, Col: col} }

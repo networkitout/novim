@@ -10,10 +10,10 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/rivo/uniseg"
 
-	"novim/internal/clipboard"
-	"novim/internal/config"
-	"novim/internal/keymap"
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/clipboard"
+	"github.com/networkitout/novim/internal/config"
+	"github.com/networkitout/novim/internal/keymap"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 // newTestApp returns an App on a w x h simulation screen with default

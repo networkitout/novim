@@ -9,9 +9,9 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/keymap"
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/keymap"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 // rowWith returns the first screen row at or below from whose words end

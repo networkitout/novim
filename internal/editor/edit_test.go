@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 // at places the cursor without touching history.

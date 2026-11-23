@@ -3,7 +3,7 @@ package editor
 import (
 	"unicode/utf8"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 // Move applies motion m. With extend the selection grows from its anchor

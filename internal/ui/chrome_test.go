@@ -6,8 +6,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/search"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/search"
 )
 
 func findPrompt(query string) *PromptView {

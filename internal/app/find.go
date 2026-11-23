@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"strings"
 
-	"novim/internal/buffer"
-	"novim/internal/editor"
-	"novim/internal/keymap"
-	"novim/internal/search"
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/editor"
+	"github.com/networkitout/novim/internal/keymap"
+	"github.com/networkitout/novim/internal/search"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 // searchState is what Find and Replace remember between prompts.

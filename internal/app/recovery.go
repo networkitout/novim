@@ -10,8 +10,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/fileio"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/fileio"
 )
 
 // Recovery files keep the unsaved text of named, modified tabs on disk, so

@@ -11,9 +11,9 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/app"
-	"novim/internal/buffer"
-	"novim/internal/config"
+	"github.com/networkitout/novim/internal/app"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/config"
 )
 
 func TestParseArgs(t *testing.T) {

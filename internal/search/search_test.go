@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 func m(line, from, to int) Match {

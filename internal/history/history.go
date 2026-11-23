@@ -5,7 +5,7 @@ package history
 import (
 	"strings"
 
-	"novim/internal/buffer"
+	"github.com/networkitout/novim/internal/buffer"
 )
 
 // Edit replaces Removed (starting at Pos) with Inserted.

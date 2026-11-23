@@ -6,7 +6,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/ui"
+	"github.com/networkitout/novim/internal/ui"
 )
 
 const (

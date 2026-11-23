@@ -7,9 +7,9 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 
-	"novim/internal/buffer"
-	"novim/internal/highlight"
-	"novim/internal/search"
+	"github.com/networkitout/novim/internal/buffer"
+	"github.com/networkitout/novim/internal/highlight"
+	"github.com/networkitout/novim/internal/search"
 )
 
 // wrapModel is model(text) with soft wrap on.

@@ -1,4 +1,4 @@
-module novim
+module github.com/networkitout/novim
 
 go 1.25
 
