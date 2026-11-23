@@ -10,7 +10,7 @@ static binary with no runtime dependencies.
 Building needs Go 1.25 or later.
 
 ```
-make build      # dist/novim-linux-amd64 and dist/novim-linux-arm64
+make build      # dist/novim-linux-{amd64,arm64} and dist/novim-windows-{amd64,arm64}.exe (Windows untested)
 make install    # copies dist/novim-linux-amd64 to /usr/local/bin/novim
 ```
 

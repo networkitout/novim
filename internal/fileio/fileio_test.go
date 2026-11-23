@@ -1,3 +1,7 @@
+//go:build !windows
+
+// These tests lean on Unix file modes, umask, FIFOs and owner ids.
+
 package fileio
 
 import (
@@ -10,54 +14,6 @@ import (
 	"testing"
 	"time"
 )
-
-func write(t *testing.T, path string, data []byte, mode os.FileMode) {
-	t.Helper()
-	if err := os.WriteFile(path, data, mode); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(path, mode); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func read(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
-func noTemps(t *testing.T, dir string) {
-	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if strings.Contains(e.Name(), ".novim-tmp-") {
-			t.Errorf("temp file left behind: %s", e.Name())
-		}
-	}
-}
-
-func skipIfRoot(t *testing.T) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("permission bits do not bind root")
-	}
-}
-
-// lockDir makes dir read-only for the test and restores it on cleanup.
-func lockDir(t *testing.T, dir string) {
-	t.Helper()
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-}
 
 func withUmask(t *testing.T, m int) {
 	t.Helper()
@@ -660,7 +616,7 @@ func TestChangedZeroStamp(t *testing.T) {
 	}
 }
 
-func hardLinked(t *testing.T, old string) (dir, a, b string) {
+func linkedPair(t *testing.T, old string) (dir, a, b string) {
 	t.Helper()
 	dir = t.TempDir()
 	a = filepath.Join(dir, "a")
@@ -673,7 +629,7 @@ func hardLinked(t *testing.T, old string) (dir, a, b string) {
 }
 
 func TestSaveInPlaceShorterContent(t *testing.T) {
-	_, a, b := hardLinked(t, "long old content\n")
+	_, a, b := linkedPair(t, "long old content\n")
 	if _, inPlace, err := Save(a, "x\n"); err != nil || !inPlace {
 		t.Fatalf("err=%v inPlace=%v", err, inPlace)
 	}
@@ -683,7 +639,7 @@ func TestSaveInPlaceShorterContent(t *testing.T) {
 }
 
 func TestSaveInPlaceLongerContent(t *testing.T) {
-	_, a, _ := hardLinked(t, "ab\n")
+	_, a, _ := linkedPair(t, "ab\n")
 	want := "a much longer replacement\nwith two lines\n"
 	if _, _, err := Save(a, want); err != nil {
 		t.Fatal(err)
@@ -694,7 +650,7 @@ func TestSaveInPlaceLongerContent(t *testing.T) {
 }
 
 func TestSaveHardLinkSyncFailureIsDamaged(t *testing.T) {
-	_, a, _ := hardLinked(t, "old\n")
+	_, a, _ := linkedPair(t, "old\n")
 	injected := errors.New("injected sync failure")
 	old := syncFile
 	syncFile = func(*os.File) error { return injected }
